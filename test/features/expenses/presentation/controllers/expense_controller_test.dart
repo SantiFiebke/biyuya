@@ -569,13 +569,13 @@ void main() {
 
         container.read(expenseControllerProvider);
         await waitForLoad();
-        expect(container.exists(reportControllerProvider), isFalse);
+        expect(container.read(reportControllerProvider.exists), isFalse);
 
         // Explicit path: full retrySync -> _invalidateDerived().
         await container.read(expenseControllerProvider.notifier).retrySync();
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(
-          container.exists(reportControllerProvider),
+          container.read(reportControllerProvider.exists),
           isFalse,
           reason: 'retrySync must not eagerly create reportControllerProvider',
         );
@@ -586,7 +586,7 @@ void main() {
         container.read(expenseControllerProvider);
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(
-          container.exists(reportControllerProvider),
+          container.read(reportControllerProvider.exists),
           isFalse,
           reason: 'listener-triggered retrySync must not create the report',
         );

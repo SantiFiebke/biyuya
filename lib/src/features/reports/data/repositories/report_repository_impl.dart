@@ -66,7 +66,7 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
                       categories: categories,
                     );
 
-                    return Future.value(
+                    return Future.syncValue(
                       Success<MonthlyReport, ReportFailure>(
                         MonthlyReport(
                           total: total,
@@ -79,14 +79,14 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
                       ),
                     );
                   },
-                  (failure) => Future.value(
+                  (failure) => Future.syncValue(
                     Error<MonthlyReport, ReportFailure>(
                       ReportFailure(failure.message),
                     ),
                   ),
                 );
           },
-          (failure) => Future.value(
+          (failure) => Future.syncValue(
             Error<MonthlyReport, ReportFailure>(ReportFailure(failure.message)),
           ),
         );
@@ -148,7 +148,7 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
           ),
         );
       },
-      (failure) => Future.value(
+      (failure) => Future.syncValue(
         Error<WeeklyReport, ReportFailure>(ReportFailure(failure.message)),
       ),
     );
@@ -238,7 +238,7 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
           ),
         );
       },
-      (failure) => Future.value(
+      (failure) => Future.syncValue(
         Error<SavingsReport, ReportFailure>(ReportFailure(failure.message)),
       ),
     );

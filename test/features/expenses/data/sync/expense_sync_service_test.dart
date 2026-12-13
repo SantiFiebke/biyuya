@@ -62,7 +62,7 @@ class FakeExpenseRepository implements ExpenseRepositoryBase {
     if (handler != null) {
       return handler(clientId!);
     }
-    return Future.value(defaultResult);
+    return Future.syncValue(defaultResult);
   }
 
   @override

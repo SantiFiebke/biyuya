@@ -17,7 +17,7 @@ class FakeExpenseRepository extends Fake implements ExpenseRepositoryBase {
 
   @override
   Future<Result<Expense?, ExpenseFailure>> getExpenseById({required int id}) =>
-      Future.value(result);
+      Future.syncValue(result);
 }
 
 void main() {

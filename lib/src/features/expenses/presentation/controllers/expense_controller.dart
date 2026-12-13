@@ -217,7 +217,7 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
     // ref.exists: leer `.notifier` crearía el provider. Crear el reporte en el
     // arranque (retrySync via listener de conectividad) hacía que su refresh()
     // compitiera con build() y quedara atascado en AsyncLoading.
-    if (ref.exists(reportControllerProvider)) {
+    if (ref.read(reportControllerProvider.exists)) {
       unawaited(ref.read(reportControllerProvider.notifier).refresh());
     }
   }

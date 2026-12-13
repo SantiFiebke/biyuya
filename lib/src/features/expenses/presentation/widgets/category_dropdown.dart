@@ -29,7 +29,6 @@ class CategoryDropdown extends ConsumerWidget {
         ),
         items: const [],
         disabledHint: const Text('Cargando categorías...'),
-        onChanged: null,
       ),
       error: (_, _) => DropdownButtonFormField<int>(
         decoration: const InputDecoration(
@@ -38,7 +37,6 @@ class CategoryDropdown extends ConsumerWidget {
         ),
         items: const [],
         disabledHint: const Text('Error al cargar categorías'),
-        onChanged: null,
       ),
       data: (categories) {
         // Guard: un categoryId de deep link puede no existir (categoría
