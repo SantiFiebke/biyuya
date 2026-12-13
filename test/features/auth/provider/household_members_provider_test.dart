@@ -99,7 +99,7 @@ void main() {
 
       final state = container.read(householdMembersProvider);
       expect(state.hasError, isTrue);
-      expect(state.error, isA<Exception>());
+      expect(state.error, isA<StateError>());
     });
   });
 }

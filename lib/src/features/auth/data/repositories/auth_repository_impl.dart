@@ -32,7 +32,13 @@ class AuthRepositoryImpl implements AuthRepositoryBase {
       }
 
       final result = await getUserProfile(user.id);
-      return await result.when((profile) => profile, (error) => null);
+      return await Future.value(
+        result.when(
+          (profile) => profile,
+          // ignore: only_throw_errors — se tira el Failure tipado a propósito (regla de la skill)
+          (failure) => failure.isTransient ? throw failure : null,
+        ),
+      );
     });
   }
 
@@ -43,8 +49,10 @@ class AuthRepositoryImpl implements AuthRepositoryBase {
         .stream(primaryKey: ['id'])
         .eq('id', userId)
         .asyncMap(
-          (_) =>
-              getUserProfile(userId).then((r) => r.when((p) => p, (_) => null)),
+          (_) => getUserProfile(userId).then(
+            // ignore: only_throw_errors — se tira el Failure tipado a propósito (regla de la skill)
+            (r) => r.when((p) => p, (f) => f.isTransient ? throw f : null),
+          ),
         );
   }
 

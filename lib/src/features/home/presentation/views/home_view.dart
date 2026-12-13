@@ -15,19 +15,18 @@ import 'package:biyuya/src/features/auth/provider/household_provider.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
-import 'package:biyuya/src/features/expenses/domain/expense_totals.dart';
-import 'package:biyuya/src/features/expenses/domain/utils/duplicate_detection.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
+import 'package:biyuya/src/features/home/presentation/providers/home_derived_provider.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/edit_household_dialog.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/first_steps_checklist.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/invite_code_sheet.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/month_projection_card.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -39,7 +38,6 @@ class HomeView extends ConsumerWidget {
     final session = ref.watch(authSessionControllerProvider);
     final expenses = ref.watch(expenseControllerProvider);
     final household = ref.watch(householdNameProvider);
-    final categories = ref.watch(categoryControllerProvider);
     final settings = ref.watch(settingsControllerProvider).value;
     final monthProjectionEnabled = settings?.monthProjectionEnabled ?? false;
 
@@ -53,11 +51,14 @@ class HomeView extends ConsumerWidget {
     final allDone = hasExpenses && hasMembers && featureEnabled;
     final showChecklist = !dismissed && !allDone;
 
+    // Reactive derived state — computed once, re-evaluated when inputs change.
+    final homeDerived = ref.watch(homeDerivedProvider);
+
     final firstStepsItems = [
       FirstStepItem(
         label: 'Registrá tu primer gasto',
         done: hasExpenses,
-        onTap: () => context.push(AppRoute.expenseNew.path),
+        onTap: () => ref.read(navigatorProvider).push(AppRoute.expenseNew.path),
       ),
       FirstStepItem(
         label: 'Invitá a alguien a tu hogar',
@@ -73,7 +74,7 @@ class HomeView extends ConsumerWidget {
       FirstStepItem(
         label: 'Activá proyección o liquidación de deudas',
         done: featureEnabled,
-        onTap: () => context.go(AppRoute.profile.path),
+        onTap: () => ref.read(navigatorProvider).go(AppRoute.profile.path),
       ),
     ];
 
@@ -81,7 +82,8 @@ class HomeView extends ConsumerWidget {
       appBar: AppBar(title: const Text('Biyuya - Cuentas claras')),
       body: session.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error: (_, _) =>
+            const ErrorView(message: 'No se pudo cargar la sesión'),
         data: (userProfile) {
           if (userProfile == null) {
             return const SizedBox();
@@ -89,7 +91,7 @@ class HomeView extends ConsumerWidget {
           return _HomeContent(
             expenses: expenses,
             household: household,
-            categories: categories.value ?? [],
+            homeDerived: homeDerived,
             showMonthProjection: monthProjectionEnabled,
             showFirstSteps: showChecklist,
             firstStepsItems: firstStepsItems,
@@ -113,11 +115,11 @@ class HomeView extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 // Home content (dumb widget — all data comes from parent)
 // ---------------------------------------------------------------------------
-class _HomeContent extends StatelessWidget {
+class _HomeContent extends ConsumerWidget {
   const _HomeContent({
     required this.expenses,
     required this.household,
-    required this.categories,
+    required this.homeDerived,
     required this.showMonthProjection,
     required this.showFirstSteps,
     required this.firstStepsItems,
@@ -128,7 +130,7 @@ class _HomeContent extends StatelessWidget {
 
   final AsyncValue<List<Expense>> expenses;
   final AsyncValue<HouseholdData?> household;
-  final List<Category> categories;
+  final HomeDerived homeDerived;
   final bool showMonthProjection;
   final bool showFirstSteps;
   final List<FirstStepItem> firstStepsItems;
@@ -137,23 +139,16 @@ class _HomeContent extends StatelessWidget {
   final VoidCallback onRetryExpenses;
 
   @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final expenseList = expenses.value ?? [];
-    final monthlyTotal = sumCountableBy(
-      expenseList.where(
-        (e) => e.date.year == now.year && e.date.month == now.month,
-      ),
-      categories,
-    );
-    final categoryMap = {for (final c in categories) c.id: c};
+  Widget build(BuildContext context, WidgetRef ref) {
+    final derived = homeDerived;
+    final categories = ref.watch(categoryControllerProvider).value ?? [];
 
     return CustomScrollView(
       slivers: [
         // 1. Balance card
         SliverToBoxAdapter(
           child: _BalanceCard(
-            monthlyTotal: monthlyTotal,
+            monthlyTotal: derived.monthlyTotal,
             household: household,
             onEditHousehold: onEditHousehold,
           ),
@@ -170,8 +165,8 @@ class _HomeContent extends StatelessWidget {
         if (showMonthProjection)
           SliverToBoxAdapter(
             child: MonthProjectionCard(
-              spentSoFar: monthlyTotal,
-              referenceDate: now,
+              projectedMonthEnd: derived.projectedMonthEnd,
+              daysLeft: derived.daysLeft,
             ),
           ),
         // 3. Quick actions
@@ -195,15 +190,16 @@ class _HomeContent extends StatelessWidget {
                   title: 'Todavía no hay gastos',
                   message: 'Registrá tu primer gasto para empezar',
                   actionLabel: 'Registrar gasto',
-                  onAction: () => context.push(AppRoute.expenseNew.path),
+                  onAction: () => ref
+                      .read(navigatorProvider)
+                      .push(AppRoute.expenseNew.path),
                 ),
               );
             }
-            final sorted = List<Expense>.from(list)
-              ..sort((a, b) => b.date.compareTo(a.date));
-            final top5 = sorted.take(5).toList();
-            // Computed once for the recent list, not per item.
-            final duplicateIds = findDuplicateExpenseIds(sorted);
+            final top5 = derived.recentSorted;
+            // Duplicate ids precomputed by provider.
+            final duplicateIds = derived.duplicateIds;
+            final categoryMap = {for (final c in categories) c.id: c};
             return SliverPadding(
               padding: const EdgeInsets.only(bottom: 80),
               sliver: SliverList.separated(
@@ -351,11 +347,11 @@ class _HouseholdRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 2. Quick actions
 // ---------------------------------------------------------------------------
-class _QuickActions extends StatelessWidget {
+class _QuickActions extends ConsumerWidget {
   const _QuickActions();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
 
     return Padding(
@@ -370,7 +366,7 @@ class _QuickActions extends StatelessWidget {
               iconColor: cs.onPrimaryContainer,
               onTap: () {
                 unawaited(HapticFeedback.lightImpact());
-                unawaited(context.push(AppRoute.expenseNew.path));
+                ref.read(navigatorProvider).push(AppRoute.expenseNew.path);
               },
             ),
           ),
@@ -383,7 +379,7 @@ class _QuickActions extends StatelessWidget {
               iconColor: cs.onPrimaryContainer,
               onTap: () {
                 unawaited(HapticFeedback.lightImpact());
-                context.go(AppRoute.reports.path);
+                ref.read(navigatorProvider).go(AppRoute.reports.path);
               },
             ),
           ),
@@ -396,7 +392,7 @@ class _QuickActions extends StatelessWidget {
               iconColor: cs.onSurfaceVariant,
               onTap: () {
                 unawaited(HapticFeedback.lightImpact());
-                unawaited(context.push(AppRoute.categories.path));
+                ref.read(navigatorProvider).push(AppRoute.categories.path);
               },
             ),
           ),
@@ -452,11 +448,11 @@ class _QuickAction extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 3. Section header
 // ---------------------------------------------------------------------------
-class _SectionHeader extends StatelessWidget {
+class _SectionHeader extends ConsumerWidget {
   const _SectionHeader();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(
@@ -473,7 +469,8 @@ class _SectionHeader extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => context.go(AppRoute.expenses.path),
+            onPressed: () =>
+                ref.read(navigatorProvider).go(AppRoute.expenses.path),
             child: const Text('Ver todos'),
           ),
         ],
@@ -485,7 +482,7 @@ class _SectionHeader extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // 4. Expense item
 // ---------------------------------------------------------------------------
-class _ExpenseItem extends StatelessWidget {
+class _ExpenseItem extends ConsumerWidget {
   const _ExpenseItem({
     required this.expense,
     required this.category,
@@ -497,7 +494,7 @@ class _ExpenseItem extends StatelessWidget {
   final bool isDuplicate;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final expenseColor = Theme.of(context).extension<AppColors>()?.expense;
     final hasBadges =
         isDuplicate || expense.syncStatus != ExpenseSyncStatus.synced;
@@ -546,10 +543,12 @@ class _ExpenseItem extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 120),
           child: AmountText(amount: expense.amount, color: expenseColor),
         ),
-        onTap: () => context.push(
-          AppRoute.expenseDetail(expense.id.toString()),
-          extra: expense,
-        ),
+        onTap: () => ref
+            .read(navigatorProvider)
+            .push(
+              AppRoute.expenseDetail(expense.id.toString()),
+              extra: expense,
+            ),
       ),
     );
   }

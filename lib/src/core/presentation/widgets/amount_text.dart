@@ -38,6 +38,7 @@ class AmountText extends StatelessWidget {
     return RichText(
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
+      textScaler: MediaQuery.textScalerOf(context),
       text: TextSpan(
         style: base,
         children: [

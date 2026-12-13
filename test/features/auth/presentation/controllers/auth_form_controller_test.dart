@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_form_controller.dart';
@@ -25,6 +27,7 @@ void main() {
   }
 
   group('AuthFormController', () {
+    // ── build ──────────────────────────────────────────────────────────────
     test('initial state is AsyncData(null)', () {
       final container = createContainer();
       addTearDown(container.dispose);
@@ -33,42 +36,53 @@ void main() {
       expect(state, isA<AsyncData<void>>());
     });
 
+    // ── login ──────────────────────────────────────────────────────────────
     group('login', () {
-      test('sets AsyncLoading during login', () async {
-        when(
-          () => mockRepo.signInWithEmailPassword(
-            email: any(named: 'email'),
-            password: any(named: 'password'),
-          ),
-        ).thenAnswer(
-          (_) => Future.delayed(
-            const Duration(milliseconds: 50),
-            () => const Success(UserProfile(id: '1', name: 'T', lastName: 'U')),
-          ),
-        );
+      test(
+        'sets loading during login, then AsyncData(null) on success',
+        () async {
+          final completer = Completer<void>();
+          when(
+            () => mockRepo.signInWithEmailPassword(
+              email: any(named: 'email'),
+              password: any(named: 'password'),
+            ),
+          ).thenAnswer((_) async {
+            await completer.future;
+            return const Success<UserProfile, AuthFailure>(
+              UserProfile(id: '1', name: 'T', lastName: 'U'),
+            );
+          });
 
-        final container = createContainer();
-        addTearDown(container.dispose);
+          final container = createContainer();
+          addTearDown(container.dispose);
 
-        final notifier = container.read(authFormControllerProvider.notifier);
+          final notifier = container.read(authFormControllerProvider.notifier);
 
-        // Start the login (it's async)
-        final loginFuture = notifier.login(
-          email: 'test@example.com',
-          password: 'pass123',
-        );
+          // Start login (async).
+          final loginFuture = notifier.login(email: '[EMAIL]', password: 'p');
 
-        // State should be loading while the future is in progress
-        // (we can't guarantee timing, but the final state should be correct)
-        await loginFuture;
+          // State should now be loading.
+          final loadingState = container.read(authFormControllerProvider);
+          expect(loadingState, isA<AsyncLoading<void>>());
 
-        verify(
-          () => mockRepo.signInWithEmailPassword(
-            email: 'test@example.com',
-            password: 'pass123',
-          ),
-        ).called(1);
-      });
+          // Resolve the future.
+          completer.complete();
+          await loginFuture;
+
+          // After success, state resets to AsyncData(null) so the button
+          // becomes enabled again (the caller navigates elsewhere).
+          final afterState = container.read(authFormControllerProvider);
+          expect(afterState, isA<AsyncData<void>>());
+
+          verify(
+            () => mockRepo.signInWithEmailPassword(
+              email: '[EMAIL]',
+              password: 'p',
+            ),
+          ).called(1);
+        },
+      );
 
       test('sets AsyncError on failure', () async {
         when(
@@ -76,80 +90,88 @@ void main() {
             email: any(named: 'email'),
             password: any(named: 'password'),
           ),
-        ).thenAnswer((_) async => const Error(AuthFailure('Invalid')));
+        ).thenAnswer(
+          (_) async => const Error(AuthFailure('Invalid credentials')),
+        );
 
         final container = createContainer();
         addTearDown(container.dispose);
 
         final notifier = container.read(authFormControllerProvider.notifier);
-        await notifier.login(email: 'test@example.com', password: 'wrong');
+        await notifier.login(email: '[EMAIL]', password: 'wrong');
+
+        final state = container.read(authFormControllerProvider);
+        expect(state.hasError, isTrue);
+        expect(state.error, isA<AuthFailure>());
+      });
+
+      test('error carries the failure object', () async {
+        when(
+          () => mockRepo.signInWithEmailPassword(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        ).thenAnswer(
+          (_) async => const Error(AuthFailure('Email already registered')),
+        );
+
+        final container = createContainer();
+        addTearDown(container.dispose);
+
+        final notifier = container.read(authFormControllerProvider.notifier);
+        await notifier.login(email: '[EMAIL]', password: 'p');
 
         final state = container.read(authFormControllerProvider);
         expect(state, isA<AsyncError<void>>());
       });
+    });
 
+    // ── register ───────────────────────────────────────────────────────────
+    group('register', () {
       test(
-        'leaves state as AsyncLoading on success (button stays disabled)',
+        'sets loading during registration, then AsyncData(null) on success',
         () async {
+          final completer = Completer<void>();
           when(
-            () => mockRepo.signInWithEmailPassword(
+            () => mockRepo.signUpWithEmailPassword(
               email: any(named: 'email'),
               password: any(named: 'password'),
+              name: any(named: 'name'),
+              lastName: any(named: 'lastName'),
+              acceptedTerms: any(named: 'acceptedTerms'),
             ),
-          ).thenAnswer(
-            (_) async =>
-                const Success(UserProfile(id: '1', name: 'T', lastName: 'U')),
-          );
+          ).thenAnswer((_) async {
+            await completer.future;
+            return const Success<UserProfile, AuthFailure>(
+              UserProfile(id: '1', name: 'Jane', lastName: 'Doe'),
+            );
+          });
 
           final container = createContainer();
           addTearDown(container.dispose);
 
           final notifier = container.read(authFormControllerProvider.notifier);
-          await notifier.login(email: 'test@example.com', password: 'pass123');
 
-          final state = container.read(authFormControllerProvider);
-          expect(state, isA<AsyncLoading<void>>());
-        },
-      );
-    });
-
-    group('register', () {
-      test('calls signUpWithEmailPassword with correct params', () async {
-        when(
-          () => mockRepo.signUpWithEmailPassword(
-            email: any(named: 'email'),
-            password: any(named: 'password'),
-            name: any(named: 'name'),
-            lastName: any(named: 'lastName'),
-            acceptedTerms: any(named: 'acceptedTerms'),
-          ),
-        ).thenAnswer(
-          (_) async =>
-              const Success(UserProfile(id: '1', name: 'T', lastName: 'U')),
-        );
-
-        final container = createContainer();
-        addTearDown(container.dispose);
-
-        final notifier = container.read(authFormControllerProvider.notifier);
-        await notifier.register(
-          email: 'new@example.com',
-          password: 'pass123',
-          name: 'John',
-          lastName: 'Doe',
-          acceptedTerms: true,
-        );
-
-        verify(
-          () => mockRepo.signUpWithEmailPassword(
-            email: 'new@example.com',
+          final regFuture = notifier.register(
+            email: '[EMAIL]',
             password: 'pass123',
-            name: 'John',
+            name: 'Jane',
             lastName: 'Doe',
             acceptedTerms: true,
-          ),
-        ).called(1);
-      });
+          );
+
+          expect(
+            container.read(authFormControllerProvider),
+            isA<AsyncLoading<void>>(),
+          );
+
+          completer.complete();
+          await regFuture;
+
+          final state = container.read(authFormControllerProvider);
+          expect(state, isA<AsyncData<void>>());
+        },
+      );
 
       test('sets AsyncError on registration failure', () async {
         when(
@@ -169,7 +191,7 @@ void main() {
 
         final notifier = container.read(authFormControllerProvider.notifier);
         await notifier.register(
-          email: 'dup@example.com',
+          email: '[EMAIL]',
           password: 'pass123',
           name: 'Jane',
           lastName: 'Doe',
@@ -177,23 +199,48 @@ void main() {
         );
 
         final state = container.read(authFormControllerProvider);
-        expect(state, isA<AsyncError<void>>());
+        expect(state.hasError, isTrue);
+        expect(state.error, isA<AuthFailure>());
       });
     });
 
-    group('email validation', () {
-      test('rejects empty email', () {
-        // Validation lives in the UI layer (TextFormField validators),
-        // not in the controller. Controller accepts any string.
-        // This test documents that boundary.
+    // ── email validation boundary ──────────────────────────────────────────
+    group('email validation boundary', () {
+      test(
+        'controller accepts empty email – validation lives in UI layer',
+        () async {
+          when(
+            () => mockRepo.signInWithEmailPassword(
+              email: any(named: 'email'),
+              password: any(named: 'password'),
+            ),
+          ).thenAnswer(
+            (_) async => const Success<UserProfile, AuthFailure>(
+              UserProfile(id: '1', name: '', lastName: ''),
+            ),
+          );
+
+          final container = createContainer();
+          addTearDown(container.dispose);
+
+          final notifier = container.read(authFormControllerProvider.notifier);
+          expect(
+            () => notifier.login(email: '', password: 'pass'),
+            returnsNormally,
+          );
+        },
+      );
+
+      test('controller accepts valid email format', () async {
         when(
           () => mockRepo.signInWithEmailPassword(
             email: any(named: 'email'),
             password: any(named: 'password'),
           ),
         ).thenAnswer(
-          (_) async =>
-              const Success(UserProfile(id: '1', name: 'T', lastName: 'U')),
+          (_) async => const Success<UserProfile, AuthFailure>(
+            UserProfile(id: '1', name: 'X', lastName: 'Y'),
+          ),
         );
 
         final container = createContainer();
@@ -201,28 +248,7 @@ void main() {
 
         final notifier = container.read(authFormControllerProvider.notifier);
         expect(
-          () => notifier.login(email: '', password: 'pass'),
-          returnsNormally,
-        );
-      });
-
-      test('accepts valid email format', () {
-        when(
-          () => mockRepo.signInWithEmailPassword(
-            email: any(named: 'email'),
-            password: any(named: 'password'),
-          ),
-        ).thenAnswer(
-          (_) async =>
-              const Success(UserProfile(id: '1', name: 'T', lastName: 'U')),
-        );
-
-        final container = createContainer();
-        addTearDown(container.dispose);
-
-        final notifier = container.read(authFormControllerProvider.notifier);
-        expect(
-          () => notifier.login(email: 'user@domain.com', password: 'pass'),
+          () => notifier.login(email: 'valid@example.com', password: 'pass'),
           returnsNormally,
         );
       });

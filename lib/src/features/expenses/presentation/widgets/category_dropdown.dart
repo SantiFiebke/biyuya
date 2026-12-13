@@ -1,5 +1,6 @@
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
-import 'package:biyuya/src/features/categories/domain/entities/category.dart';
+import 'package:biyuya/src/features/categories/domain/entities/category.dart'
+    show Category;
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,8 +53,6 @@ class CategoryDropdown extends ConsumerWidget {
             : null;
 
         return DropdownButtonFormField<int>(
-          // Key por value: fuerza re-init del FormField cuando las categorías
-          // llegan después del primer frame, para que el prefilleo se aplique.
           key: ValueKey(value),
           initialValue: value,
           decoration: const InputDecoration(
@@ -62,7 +61,12 @@ class CategoryDropdown extends ConsumerWidget {
             hintText: 'Seleccionar categoría',
           ),
           items: [
-            ...categories.map(_buildItem),
+            ...categories.map(
+              (c) => DropdownMenuItem<int>(
+                value: c.id,
+                child: _CategoryDropdownItem(c),
+              ),
+            ),
             const DropdownMenuItem<int>(
               value: -1,
               child: Row(
@@ -85,28 +89,34 @@ class CategoryDropdown extends ConsumerWidget {
       },
     );
   }
+}
 
-  DropdownMenuItem<int> _buildItem(Category category) {
-    final color = parseCategoryColor(category.color);
-    final icon = iconFromCodePoint(category.icon);
+/// Widget para cada item dentro del DropdownButtonFormField de categorías.
+class _CategoryDropdownItem extends StatelessWidget {
+  const _CategoryDropdownItem(this.category);
 
-    return DropdownMenuItem(
-      value: category.id,
-      child: Row(
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: (color ?? Colors.grey).withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 14, color: color ?? Colors.grey),
+  final Category category;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          color: (parseCategoryColor(category.color) ?? Colors.grey).withValues(
+            alpha: 0.2,
           ),
-          const SizedBox(width: 12),
-          Text(category.name),
-        ],
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          iconFromCodePoint(category.icon),
+          size: 14,
+          color: parseCategoryColor(category.color),
+        ),
       ),
-    );
-  }
+      const SizedBox(width: 12),
+      Text(category.name),
+    ],
+  );
 }

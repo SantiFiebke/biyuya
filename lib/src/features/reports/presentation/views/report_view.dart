@@ -9,7 +9,6 @@ import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
-import 'package:biyuya/src/features/reports/domain/insights.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/savings_report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/weekly_report_controller.dart';
@@ -19,10 +18,12 @@ import 'package:biyuya/src/features/reports/presentation/widgets/insight_compari
 import 'package:biyuya/src/features/reports/presentation/widgets/insights_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/savings_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/weekly_tracking_section.dart';
+import 'package:biyuya/src/navigation/domain/service/navigator_service.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:logger/logger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -76,18 +77,18 @@ class ReportView extends ConsumerWidget {
         data: (reportState) {
           final report = reportState.report;
           if (report == null) {
+            final nav = ref.read(navigatorProvider);
             return EmptyView(
               title: 'Sin datos este mes',
               message: 'Registrá gastos para ver tus reportes',
               actionLabel: 'Registrar gasto',
-              onAction: () => context.push(AppRoute.expenseNew.path),
+              onAction: () => _navigateToExpense(context, nav),
             );
           }
-          // report no-null acá (guard arriba): insights del mes vs anterior.
-          final insights = generateInsights(report: report);
           return ReportContent(
             report: report,
-            insights: insights,
+            insights: reportState.insights,
+            sortedBreakdowns: reportState.sortedBreakdowns,
             onCategoryTap: (breakdown) {
               unawaited(
                 CategoryExpensesSheet.show(
@@ -115,10 +116,23 @@ class ReportView extends ConsumerWidget {
   }
 }
 
+/// Void wrapper: evita la caída silenciosa de Future en callbacks.
+void _navigateToExpense(BuildContext context, NavigatorBase nav) {
+  unawaited(
+    Future.sync(() => nav.push(AppRoute.expenseNew.path)).catchError((
+      Object e,
+      StackTrace s,
+    ) {
+      Logger().e('Failed to navigate to expense', error: e, stackTrace: s);
+    }),
+  );
+}
+
 class ReportContent extends StatelessWidget {
   const ReportContent({
     required this.report,
     required this.insights,
+    required this.sortedBreakdowns,
     required this.onCategoryTap,
     this.onInsightTap,
     super.key,
@@ -126,24 +140,12 @@ class ReportContent extends StatelessWidget {
 
   final MonthlyReport report;
   final List<Insight> insights;
+  final List<CategoryBreakdown> sortedBreakdowns;
   final void Function(CategoryBreakdown breakdown) onCategoryTap;
   final void Function(Insight insight)? onInsightTap;
 
   @override
   Widget build(BuildContext context) {
-    // Desglose puede incluir categorías solo del mes anterior (amount 0):
-    // tiles/empty-state solo muestran gastos del mes actual.
-    // No-gastos van al final (amount desc); gastos primero (amount desc).
-    final visibleBreakdowns =
-        report.categoryBreakdowns
-            .where((breakdown) => breakdown.amount > 0)
-            .toList()
-          ..sort((a, b) {
-            if (a.isExpense != b.isExpense) {
-              return a.isExpense ? -1 : 1;
-            }
-            return b.amount.compareTo(a.amount);
-          });
     // Mes sin gasto genera insights -100% (ruido) → no mostrar sección.
     final showInsights = report.total > 0 && insights.isNotEmpty;
     return SingleChildScrollView(
@@ -166,13 +168,13 @@ class ReportContent extends StatelessWidget {
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-          if (visibleBreakdowns.isEmpty)
+          if (sortedBreakdowns.isEmpty)
             const EmptyView(
               title: 'No hay gastos este mes',
               message: 'Registrá gastos para ver el desglose por categoría',
             )
           else
-            ...visibleBreakdowns.map(
+            ...sortedBreakdowns.map(
               (breakdown) => CategoryBreakdownTile(
                 breakdown: breakdown,
                 onTap: () => onCategoryTap(breakdown),

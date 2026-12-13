@@ -27,8 +27,6 @@ class FakePendingExpenseStore extends PendingExpenseStore {
 
   final List<Expense> _items;
 
-  List<Expense> get items => List.unmodifiable(_items);
-
   @override
   Future<List<Expense>> load() async => List.of(_items);
 
@@ -50,8 +48,7 @@ class FakePendingExpenseStore extends PendingExpenseStore {
   Future<void> clear() async => _items.clear();
 }
 
-/// Recorded arguments of one `getExpensesPage` call — stands in for asserting
-/// the repository query (no Supabase query harness exists in this suite).
+/// Recorded arguments of one `getExpensesPage` call.
 class PageCall {
   const PageCall({
     required this.householdId,
@@ -78,6 +75,7 @@ Expense expense({
   DateTime? date,
   String? userUuid,
   String? clientId,
+  ExpenseSyncStatus syncStatus = ExpenseSyncStatus.synced,
 }) {
   return Expense(
     id: id,
@@ -88,8 +86,12 @@ Expense expense({
     userUuid: userUuid,
     clientId: clientId,
     createdAt: DateTime(2025, 7),
+    syncStatus: syncStatus,
   );
 }
+
+/// Gives the repo round-trips (all `async`) a couple of event-loop turns.
+Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -101,15 +103,9 @@ void main() {
   late List<Expense> serverItems;
   late ExpenseFailure? failure;
   late ProviderContainer container;
+  late ProviderSubscription<ExpenseListState> listListener;
 
-  /// Drain the event loop so the build microtask + refresh complete.
-  Future<void> settle() async {
-    for (var i = 0; i < 20; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
-  }
-
-  setUp(() {
+  setUp(() async {
     repo = MockExpenseRepository();
     store = FakePendingExpenseStore();
     calls = [];
@@ -173,8 +169,7 @@ void main() {
       ),
     ).thenAnswer((_) async => const Success([]));
 
-    // Sync flush fails (offline): the pending expense stays in the outbox so
-    // the list refresh deterministically sees it.
+    // Sync flush fails (offline): the pending expense stays in the outbox.
     when(
       () => repo.createExpense(
         amount: any(named: 'amount'),
@@ -190,8 +185,8 @@ void main() {
     // _emitExpenses writes the native widget total via SharedPreferences.
     SharedPreferences.setMockInitialValues({});
 
-    // _invalidateDerived() refreshes the report (month-preserving) after
-    // createExpense; keep the real Supabase-backed report repository out.
+    // _invalidateDerived() refreshes the report after createExpense; keep the
+    // real Supabase-backed report repository out.
     reportRepo = MockReportRepository();
     when(
       () => reportRepo.getMonthlyReport(
@@ -210,8 +205,7 @@ void main() {
           FakeAuthSessionController.new,
         ),
         pendingExpenseStoreProvider.overrideWithValue(store),
-        // _emitExpenses reads categories for the featured chips; keep the
-        // real Supabase-backed repository out of the test.
+        // _emitExpenses reads categories for the featured chips.
         categoryControllerProvider.overrideWithValue(
           AsyncData([
             makeCategory(name: 'Food'),
@@ -222,9 +216,27 @@ void main() {
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
       ],
     );
+
+    // Keep the autoDispose list controller alive across async chains.
+    listListener = container.listen(expenseListControllerProvider, (_, _) {});
+    // Let the automatic initial refresh (empty server) settle, so tests start
+    // from a clean call log and state.
+    await settle();
   });
 
-  tearDown(() => container.dispose());
+  tearDown(() {
+    listListener.close();
+    container.dispose();
+  });
+
+  /// Refresh against the current [serverItems] and let it settle.
+  Future<ExpenseListState> refreshInto() async {
+    calls.clear();
+    await container.read(expenseListControllerProvider.notifier).refresh();
+    await settle();
+    // ignore: async_return_with_no_await — read() is sync; rule false-positive.
+    return container.read(expenseListControllerProvider);
+  }
 
   group('ExpenseListController pagination', () {
     test(
@@ -232,16 +244,13 @@ void main() {
       () async {
         serverItems = List.generate(40, (i) => expense(id: i + 1));
 
-        container.read(expenseListControllerProvider);
-        await settle();
+        final state = await refreshInto();
 
-        final state = container.read(expenseListControllerProvider);
         expect(state.items, hasLength(ExpenseListController.pageSize));
         expect(state.hasMore, isTrue);
         expect(state.isLoadingMore, isFalse);
         expect(state.error, isNull);
 
-        // B1: the query the controller builds for page 0.
         expect(calls, hasLength(1));
         final call = calls.single;
         expect(call.householdId, 1);
@@ -257,10 +266,8 @@ void main() {
     test('short first page sets hasMore=false', () async {
       serverItems = List.generate(5, (i) => expense(id: i + 1));
 
-      container.read(expenseListControllerProvider);
-      await settle();
+      final state = await refreshInto();
 
-      final state = container.read(expenseListControllerProvider);
       expect(state.items, hasLength(5));
       expect(state.hasMore, isFalse);
     });
@@ -268,8 +275,9 @@ void main() {
     test('loadMore appends the next page and stops on a short page', () async {
       serverItems = List.generate(35, (i) => expense(id: i + 1));
 
-      container.read(expenseListControllerProvider);
-      await settle();
+      final first = await refreshInto();
+      expect(first.items, hasLength(ExpenseListController.pageSize));
+      expect(first.hasMore, isTrue);
 
       final notifier = container.read(expenseListControllerProvider.notifier);
       await notifier.loadMore();
@@ -282,33 +290,34 @@ void main() {
       expect(state.items.first.id, 1);
       expect(state.items.last.id, 35);
 
+      // One call from refreshInto + one from loadMore.
       expect(calls, hasLength(2));
-      expect(calls[1].offset, ExpenseListController.pageSize);
-      expect(calls[1].limit, ExpenseListController.pageSize);
+      expect(calls.last.offset, ExpenseListController.pageSize);
+      expect(calls.last.limit, ExpenseListController.pageSize);
     });
 
     test('loadMore is a no-op when hasMore=false', () async {
       serverItems = List.generate(3, (i) => expense(id: i + 1));
 
-      container.read(expenseListControllerProvider);
-      await settle();
+      final state = await refreshInto();
+      expect(state.hasMore, isFalse);
 
       await container.read(expenseListControllerProvider.notifier).loadMore();
       await settle();
 
+      // loadMore added no query on top of refreshInto's single call.
       expect(calls, hasLength(1));
+      expect(container.read(expenseListControllerProvider).items, hasLength(3));
     });
 
     test('refresh resets offset to 0 after loadMore', () async {
       serverItems = List.generate(40, (i) => expense(id: i + 1));
 
-      container.read(expenseListControllerProvider);
-      await settle();
-
+      await refreshInto();
       final notifier = container.read(expenseListControllerProvider.notifier);
       await notifier.loadMore();
       await settle();
-      expect(calls[1].offset, 30);
+      expect(calls.last.offset, ExpenseListController.pageSize);
 
       await notifier.refresh();
       await settle();
@@ -322,51 +331,42 @@ void main() {
     test('load failure surfaces error and keeps list empty', () async {
       failure = const ExpenseFailure('boom');
 
-      container.read(expenseListControllerProvider);
-      await settle();
+      final state = await refreshInto();
 
-      final state = container.read(expenseListControllerProvider);
       expect(state.error, isA<ExpenseFailure>());
       expect(state.items, isEmpty);
     });
   });
 
   group('ExpenseListController filters', () {
-    test(
-      'setFilters(categoryId) reloads from offset 0 with the filter',
-      () async {
-        serverItems = [
-          for (var i = 1; i <= 40; i++)
-            expense(id: i, categoryId: i.isEven ? 2 : 1),
-        ];
+    test('setFilters(categoryId) reloads from offset 0 with the '
+        'filter', () async {
+      serverItems = [
+        for (var i = 1; i <= 40; i++)
+          expense(id: i, categoryId: i.isEven ? 2 : 1),
+      ];
 
-        container.read(expenseListControllerProvider);
-        await settle();
-        expect(
-          container.read(expenseListControllerProvider).items,
-          hasLength(30),
-        );
+      final initial = await refreshInto();
+      expect(initial.items, hasLength(ExpenseListController.pageSize));
 
-        await container
-            .read(expenseListControllerProvider.notifier)
-            .setFilters(categoryId: 2);
-        await settle();
+      await container
+          .read(expenseListControllerProvider.notifier)
+          .setFilters(categoryId: 2);
+      await settle();
 
-        final state = container.read(expenseListControllerProvider);
-        expect(state.items, hasLength(20));
-        expect(state.items.every((e) => e.categoryId == 2), isTrue);
-        expect(calls.last.offset, 0);
-        expect(calls.last.categoryId, 2);
-      },
-    );
+      final state = container.read(expenseListControllerProvider);
+      expect(state.items, hasLength(20));
+      expect(state.items.every((e) => e.categoryId == 2), isTrue);
+      expect(calls.last.offset, 0);
+      expect(calls.last.categoryId, 2);
+    });
 
     test(
       'setFilters passes date range and userUuid through to the query',
       () async {
-        serverItems = [expense(id: 1)];
+        serverItems = [expense(id: 1, userUuid: 'user-9')];
 
-        container.read(expenseListControllerProvider);
-        await settle();
+        await refreshInto();
 
         final start = DateTime(2025, 7);
         final end = DateTime(2025, 7, 31, 23, 59, 59);
@@ -388,11 +388,11 @@ void main() {
       () async {
         serverItems = [expense(id: 1)];
 
-        container.read(expenseListControllerProvider);
-        await settle();
+        await refreshInto();
 
         final notifier = container.read(expenseListControllerProvider.notifier);
         await notifier.setFilters(categoryId: 2, userUuid: 'u');
+        await settle();
         await notifier.clearFilters();
         await settle();
 
@@ -408,13 +408,8 @@ void main() {
 
   group('ExpenseListController pending outbox', () {
     test('pending expenses are prepended and deduped by clientId', () async {
-      final pending = Expense(
+      final pending = expense(
         id: -1,
-        amount: 50,
-        date: DateTime(2025, 7, 20),
-        householdId: 1,
-        categoryId: 1,
-        createdAt: DateTime(2025, 7, 20),
         clientId: 'c1',
         syncStatus: ExpenseSyncStatus.pending,
       );
@@ -425,10 +420,8 @@ void main() {
         for (var i = 2; i <= 31; i++) expense(id: i),
       ];
 
-      container.read(expenseListControllerProvider);
-      await settle();
+      final state = await refreshInto();
 
-      final state = container.read(expenseListControllerProvider);
       // 30 page rows - 1 duplicate + 1 pending prepended.
       expect(state.items, hasLength(30));
       expect(state.items.first.clientId, 'c1');
@@ -442,12 +435,8 @@ void main() {
     // Regression: creating an expense did not invalidate
     // expenseListControllerProvider, so the list view stayed stale.
     test('pending expense shows up after createExpense', () async {
-      serverItems = [];
-
-      container.read(expenseListControllerProvider);
-      await settle();
-      expect(container.read(expenseListControllerProvider).items, isEmpty);
-
+      // Keep the autoDispose expense controller alive while it submits.
+      container.listen(expenseControllerProvider, (_, _) {});
       final created = await container
           .read(expenseControllerProvider.notifier)
           .createExpense(
@@ -459,11 +448,8 @@ void main() {
       expect(created, isTrue);
       await settle();
 
-      // Rebuild after invalidation, then let the initial refresh microtask
-      // fetch page 0 and merge the outbox.
-      container.read(expenseListControllerProvider);
-      await settle();
-
+      // The invalidate rebuilds the list, which fetches page 0 and merges the
+      // outbox.
       final state = container.read(expenseListControllerProvider);
       expect(state.items, hasLength(1));
       final item = state.items.single;
@@ -474,7 +460,6 @@ void main() {
       expect(item.clientId, isNotNull);
       expect(item.householdId, 1);
       expect(item.userUuid, 'test-user-id');
-      expect(calls, hasLength(2));
     });
   });
 
@@ -488,40 +473,38 @@ void main() {
       () async {
         serverItems = List.generate(5, (i) => expense(id: i + 1));
 
-        container.read(expenseListControllerProvider);
-        await settle();
-        expect(calls, hasLength(1));
+        final first = await refreshInto();
+        expect(first.items, hasLength(5));
         expect(calls.single.categoryId, isNull);
 
         // Load a filter set into the surviving notifier instance.
-        final notifier = container.read(expenseListControllerProvider.notifier);
-        await notifier.setFilters(
-          categoryId: 7,
-          startDate: DateTime(2025, 7),
-          endDate: DateTime(2025, 7, 31),
-          userUuid: 'other-user',
-        );
+        await container
+            .read(expenseListControllerProvider.notifier)
+            .setFilters(
+              categoryId: 7,
+              startDate: DateTime(2025, 7),
+              endDate: DateTime(2025, 7, 31),
+              userUuid: 'other-user',
+            );
         await settle();
-        expect(calls, hasLength(2));
         final filtered = calls.last;
         expect(filtered.categoryId, 7);
         expect(filtered.userUuid, 'other-user');
         expect(filtered.startDate, isNotNull);
         expect(filtered.endDate, isNotNull);
 
-        // Same trigger the signOut/_resetSessionState path uses. No active
-        // listener here, so the rebuild is lazy — read to flush it.
-        container
-          ..invalidate(expenseListControllerProvider)
-          ..read(expenseListControllerProvider);
+        // Same trigger the signOut/_resetSessionState path uses. The keep-alive
+        // listener rebuilds eagerly with default filters.
+        calls.clear();
+        container.invalidate(expenseListControllerProvider);
         await settle();
 
         expect(
           calls,
-          hasLength(3),
+          hasLength(1),
           reason: 'rebuild should refresh page 0 exactly once',
         );
-        final fresh = calls.last;
+        final fresh = calls.single;
         expect(fresh.categoryId, isNull, reason: 'stale categoryId leaked');
         expect(fresh.startDate, isNull, reason: 'stale startDate leaked');
         expect(fresh.endDate, isNull, reason: 'stale endDate leaked');

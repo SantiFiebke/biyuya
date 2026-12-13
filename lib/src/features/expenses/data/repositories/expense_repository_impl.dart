@@ -170,4 +170,25 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
       return Error(ExpenseFailure('Error al eliminar gasto: $e'));
     }
   }
+
+  @override
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({
+    required int id,
+  }) async {
+    try {
+      final data = await _client
+          .from('expenses')
+          .select('*, profiles(name)')
+          .eq('id', id)
+          .maybeSingle()
+          .timeout(kNetworkTimeout);
+
+      if (data == null) {
+        return const Success(null);
+      }
+      return Success(ExpenseModel.fromJson(data));
+    } on Exception catch (e) {
+      return Error(ExpenseFailure('Error al obtener gasto: $e'));
+    }
+  }
 }

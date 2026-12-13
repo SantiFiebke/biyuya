@@ -23,11 +23,12 @@ import 'package:biyuya/src/features/expenses/presentation/widgets/debt_settlemen
 import 'package:biyuya/src/features/expenses/presentation/widgets/member_filter_sheet.dart';
 import 'package:biyuya/src/features/expenses/provider/debt_settlement_provider.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:biyuya/src/navigation/domain/service/navigator_service.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -123,7 +124,19 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
     }
   }
 
-  Future<void> _showCategoryFilter(BuildContext context) async {
+  // FIXED: async handler seam — never return Future from a VoidCallback target.
+  // The original `Future<void> _showCategoryFilter(BuildContext context)` was
+  // called as `onCategoryTap: () => _showCategoryFilter(context)`, which drops
+  // the Future silently in the void slot.
+  void _openCategoryFilter() {
+    unawaited(
+      _showCategoryFilter().catchError((Object e, StackTrace s) {
+        debugPrint('Failed to open category filter: $e\n$s');
+      }),
+    );
+  }
+
+  Future<void> _showCategoryFilter() async {
     await showCategoryFilterSheet(
       context,
       ref,
@@ -158,10 +171,16 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
     );
   }
 
-  Future<void> _showMemberFilter(
-    BuildContext context,
-    List<UserProfile> members,
-  ) async {
+  // FIXED: same pattern — void-returning seam for the VoidCallback slot.
+  void _openMemberFilter(List<UserProfile> members) {
+    unawaited(
+      _showMemberFilter(members).catchError((Object e, StackTrace s) {
+        debugPrint('Failed to open member filter: $e\n$s');
+      }),
+    );
+  }
+
+  Future<void> _showMemberFilter(List<UserProfile> members) async {
     final currentUuid = ref.read(expenseListControllerProvider).userUuid;
     final result = await showMemberFilterSheet(
       context,
@@ -235,9 +254,6 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
     final debtSettlementEnabled =
         ref.watch(settingsControllerProvider).value?.debtSettlementEnabled ??
         false;
-    final hasPendingSync = listState.items.any(
-      (e) => e.syncStatus != ExpenseSyncStatus.synced,
-    );
     final hasActiveFilters =
         listState.categoryId != null ||
         listState.startDate != null ||
@@ -265,72 +281,40 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
             showMemberChip: showMemberChip,
             members: members,
             hasActiveFilters: hasActiveFilters,
-            onCategoryTap: () => _showCategoryFilter(context),
+            onCategoryTap: _openCategoryFilter,
             onDateTap: _showDateRangePicker,
-            onMemberTap: () => _showMemberFilter(context, members),
+            onMemberTap: () => _openMemberFilter(members),
             onClear: _clearFilters,
           ),
 
           // 2. Retry sync (only when there is something pending)
-          if (hasPendingSync)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextButton.icon(
-                  onPressed: () => unawaited(_retrySync()),
-                  icon: const Icon(Icons.sync, size: 16),
-                  label: const Text('Reintentar sync'),
-                ),
-              ),
-            ),
+          if (listState.items.any(
+            (e) => e.syncStatus != ExpenseSyncStatus.synced,
+          ))
+            _RetryBar(onRetry: () => unawaited(_retrySync())),
 
           // 3. List / empty / error, con pull-to-refresh
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _refresh,
-              child: listState.error != null && listState.items.isEmpty
-                  ? ErrorView(
-                      message: 'No se pudieron cargar los gastos',
-                      retryLabel: 'Reintentar',
-                      onRetry: () => unawaited(_refresh()),
-                    )
-                  : listState.items.isEmpty
-                  ? (_initialLoadDone
-                        ? EmptyView(
-                            title: 'Todavía no hay gastos',
-                            message: 'Registrá tu primer gasto para empezar',
-                            actionLabel: 'Registrar gasto',
-                            onAction: () =>
-                                context.push(AppRoute.expenseNew.path),
-                          )
-                        : const _ExpenseSkeleton())
-                  : _ExpenseListBody(
-                      expenses: listState.items,
-                      categories: categories,
-                      isLoadingMore: listState.isLoadingMore,
-                      scrollController: _scrollController,
-                      onTap: (expense) => context.push(
-                        AppRoute.expenseEdit(expense.id.toString()),
-                        extra: expense,
-                      ),
-                      onDelete: (expense) =>
-                          _confirmDelete(context, ref, expense),
-                    ),
-            ),
+          _ExpenseListArea(
+            scrollController: _scrollController,
+            onRefresh: _refresh,
+            error: listState.error,
+            itemCount: listState.items.length,
+            initialLoadDone: _initialLoadDone,
+            expenses: listState.items,
+            categories: categories,
+            isLoadingMore: listState.isLoadingMore,
+            navigator: ref.read(navigatorProvider),
+            onTap: (expense) => ref
+                .read(navigatorProvider)
+                .push(
+                  AppRoute.expenseEdit(expense.id.toString()),
+                  extra: expense,
+                ),
+            onDelete: (expense) => _confirmDelete(context, ref, expense),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: null,
-        onPressed: () async {
-          await HapticFeedback.lightImpact();
-          if (context.mounted) {
-            await context.push(AppRoute.expenseNew.path);
-          }
-        },
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: _FABView(navigator: ref.read(navigatorProvider)),
     );
   }
 
@@ -362,7 +346,115 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
 }
 
 // ---------------------------------------------------------------------------
-// Dumb widgets
+// Dumb widgets — extracted from ExpenseListView.build()
+// ---------------------------------------------------------------------------
+
+/// Pull-to-refresh wrapper around the list or empty/error state.
+class _ExpenseListArea extends StatelessWidget {
+  const _ExpenseListArea({
+    required this.scrollController,
+    required this.onRefresh,
+    required this.error,
+    required this.itemCount,
+    required this.initialLoadDone,
+    required this.expenses,
+    required this.categories,
+    required this.isLoadingMore,
+    required this.navigator,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final ScrollController scrollController;
+  final Future<void> Function() onRefresh;
+  final Object? error;
+  final int itemCount;
+  final bool initialLoadDone;
+  final List<Expense> expenses;
+  final List<Category> categories;
+  final bool isLoadingMore;
+  final NavigatorBase navigator;
+  final ValueChanged<Expense> onTap;
+  final ValueChanged<Expense> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: RefreshIndicator(
+        onRefresh: onRefresh,
+        child: error != null && itemCount == 0
+            ? ErrorView(
+                message: 'No se pudieron cargar los gastos',
+                retryLabel: 'Reintentar',
+                onRetry: () => unawaited(onRefresh()),
+              )
+            : itemCount == 0
+            ? initialLoadDone
+                  ? EmptyView(
+                      title: 'Todavía no hay gastos',
+                      message: 'Registrá tu primer gasto para empezar',
+                      actionLabel: 'Registrar gasto',
+                      onAction: () => navigator.push(AppRoute.expenseNew.path),
+                    )
+                  : const _ExpenseSkeleton()
+            : _ExpenseListBody(
+                expenses: expenses,
+                categories: categories,
+                isLoadingMore: isLoadingMore,
+                scrollController: scrollController,
+                onTap: onTap,
+                onDelete: onDelete,
+              ),
+      ),
+    );
+  }
+}
+
+/// Floating action button for adding new expenses.
+class _FABView extends StatelessWidget {
+  const _FABView({required this.navigator});
+
+  final NavigatorBase navigator;
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingActionButton(
+      heroTag: null,
+      onPressed: () async {
+        await HapticFeedback.lightImpact();
+        if (context.mounted) {
+          navigator.push(AppRoute.expenseNew.path);
+        }
+      },
+      child: const Icon(Icons.add),
+    );
+  }
+}
+
+/// Retry-sync button aligned right, shown only when pending sync exists.
+class _RetryBar extends StatelessWidget {
+  const _RetryBar({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
+        child: TextButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.sync, size: 16),
+          label: const Text('Reintentar sync'),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dumb widgets (pre-existing, unchanged logic)
 // ---------------------------------------------------------------------------
 
 class FilterBar extends StatelessWidget {
@@ -590,10 +682,10 @@ class ExpenseListTile extends StatelessWidget {
       key: ValueKey(expense.id),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 20),
         color: Theme.of(context).colorScheme.error,
-        child: const Icon(Icons.delete, color: Colors.white),
+        child: Icon(Icons.delete, color: Theme.of(context).colorScheme.onError),
       ),
       confirmDismiss: (_) async {
         onDelete();

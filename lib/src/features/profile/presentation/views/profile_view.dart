@@ -1,16 +1,19 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/config/legal_config.dart';
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/core/provider/theme_provider.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/provider/household_provider.dart';
 import 'package:biyuya/src/features/profile/presentation/widgets/delete_household_dialog.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -26,7 +29,10 @@ class ProfileView extends ConsumerWidget {
       appBar: AppBar(title: const Text('Perfil')),
       body: session.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Error: $error')),
+        error: (_, _) => const ErrorView(
+          title: 'Error de sesión',
+          message: 'No se pudo cargar la información del perfil',
+        ),
         data: (userProfile) {
           if (userProfile == null) {
             return const Center(child: Text('No hay sesión activa'));
@@ -82,6 +88,10 @@ class _UserInfoCard extends StatelessWidget {
 
   final UserProfile userProfile;
 
+  /// Precompute initials safely to avoid [0] on empty strings.
+  String _initials(String name, String lastName) =>
+      '${name.isNotEmpty ? name[0] : ''}${lastName.isNotEmpty ? lastName[0] : ''}';
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -93,7 +103,7 @@ class _UserInfoCard extends StatelessWidget {
               radius: 32,
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
               child: Text(
-                '${userProfile.name[0]}${userProfile.lastName[0]}',
+                _initials(userProfile.name, userProfile.lastName),
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   color: Theme.of(context).colorScheme.onPrimaryContainer,
                 ),
@@ -179,7 +189,9 @@ class _MenuItems extends ConsumerWidget {
             title: const Text('Categorías'),
             subtitle: const Text('Gestionar categorías de gastos'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(AppRoute.categories.path),
+            onTap: () {
+              ref.read(navigatorProvider).push(AppRoute.categories.path);
+            },
           ),
           const Divider(height: 1),
           SwitchListTile(
@@ -187,7 +199,14 @@ class _MenuItems extends ConsumerWidget {
             title: const Text('Modo oscuro'),
             subtitle: const Text('Cambiar tema de la app'),
             value: ref.watch(themeProvider).isDark,
-            onChanged: (_) => ref.read(themeProvider.notifier).toggle(),
+            onChanged: (v) {
+              final notifier = ref.read(themeProvider.notifier);
+              unawaited(
+                notifier.toggle().catchError((Object e, StackTrace s) {
+                  // Theme toggle failure — unlikely but structurally safe.
+                }),
+              );
+            },
           ),
           const Divider(height: 1),
           SwitchListTile(
@@ -202,24 +221,15 @@ class _MenuItems extends ConsumerWidget {
                     .value
                     ?.debtSettlementEnabled ??
                 false,
-            onChanged: (v) => _toggleFlag(
-              context,
-              value: v,
-              explainerSeen:
-                  ref
+            onChanged: (v) => _toggleDebtSettlement(
+              v,
+              ref
                       .read(settingsControllerProvider)
                       .value
                       ?.debtSettlementExplainerSeen ??
                   false,
-              explainerTitle: 'Liquidación de deudas',
-              explainerContent:
-                  'Si comparten gastos, acá vas a ver quién le debe a quién y cuánto. La app suma lo que pagó cada uno y calcula las transferencias para quedar a mano. ¿La activamos?',
-              setEnabled: ({required enabled}) => ref
-                  .read(settingsControllerProvider.notifier)
-                  .setDebtSettlementEnabled(enabled: enabled),
-              markSeen: () => ref
-                  .read(settingsControllerProvider.notifier)
-                  .markDebtSettlementExplainerSeen(),
+              context,
+              ref,
             ),
           ),
           const Divider(height: 1),
@@ -233,24 +243,15 @@ class _MenuItems extends ConsumerWidget {
                     .value
                     ?.monthProjectionEnabled ??
                 false,
-            onChanged: (v) => _toggleFlag(
-              context,
-              value: v,
-              explainerSeen:
-                  ref
+            onChanged: (v) => _toggleMonthProjection(
+              v,
+              ref
                       .read(settingsControllerProvider)
                       .value
                       ?.monthProjectionExplainerSeen ??
                   false,
-              explainerTitle: 'Proyección fin de mes',
-              explainerContent:
-                  'Te muestra cuánto vas a gastar al terminar el mes, siguiendo el ritmo que llevás hasta ahora. Ojo: es un cálculo simple, no distingue gastos de una sola vez (tarjetas, servicios, cuotas), así que puede variar. ¿La activamos?',
-              setEnabled: ({required enabled}) => ref
-                  .read(settingsControllerProvider.notifier)
-                  .setMonthProjectionEnabled(enabled: enabled),
-              markSeen: () => ref
-                  .read(settingsControllerProvider.notifier)
-                  .markMonthProjectionExplainerSeen(),
+              context,
+              ref,
             ),
           ),
         ],
@@ -259,34 +260,82 @@ class _MenuItems extends ConsumerWidget {
   }
 }
 
-/// Explainer-on-first-enable pattern shared by the settings switches:
-/// turning ON shows a confirm dialog once, later toggles apply directly.
-Future<void> _toggleFlag(
-  BuildContext context, {
-  required bool value,
-  required bool explainerSeen,
-  required String explainerTitle,
-  required String explainerContent,
-  required Future<void> Function({required bool enabled}) setEnabled,
-  required Future<void> Function() markSeen,
-}) async {
-  if (!value || explainerSeen) {
-    await setEnabled(enabled: value);
-    return;
-  }
+/// Void callback for the debt settlement switch — never returns a Future from
+/// a VoidCallback slot (async-safety rule). Uses unawaited with catchError.
+void _toggleDebtSettlement(
+  bool newValue,
+  bool explainerSeen,
+  BuildContext context,
+  WidgetRef ref,
+) {
+  unawaited(
+    (() async {
+      // Explainer-on-first-enable: if turning ON and not seen yet, ask first.
+      var effectiveValue = newValue;
+      if (newValue && !explainerSeen) {
+        final confirmed = await showConfirmActionDialog(
+          context: context,
+          title: 'Liquidación de deudas',
+          content:
+              'Si comparten gastos, acá vas a ver quién le debe a quién y cuánto. La app suma lo que pagó cada uno y calcula las transferencias para quedar a mano. ¿La activamos?',
+          confirmLabel: 'Activar',
+        );
+        if (!confirmed || !context.mounted) {
+          return;
+        }
+        effectiveValue = true;
+      }
 
-  final confirmed = await showConfirmActionDialog(
-    context: context,
-    title: explainerTitle,
-    content: explainerContent,
-    confirmLabel: 'Activar',
+      await ref
+          .read(settingsControllerProvider.notifier)
+          .setDebtSettlementEnabled(enabled: effectiveValue);
+      if (effectiveValue && !explainerSeen) {
+        await ref
+            .read(settingsControllerProvider.notifier)
+            .markDebtSettlementExplainerSeen();
+      }
+    })().catchError((Object e, StackTrace s) {
+      debugPrint('Debt settlement toggle error: $e\n$s');
+    }),
   );
-  if (!confirmed || !context.mounted) {
-    return;
-  }
+}
 
-  await setEnabled(enabled: true);
-  await markSeen();
+/// Void callback for the month projection switch — same void seam pattern.
+void _toggleMonthProjection(
+  bool newValue,
+  bool explainerSeen,
+  BuildContext context,
+  WidgetRef ref,
+) {
+  unawaited(
+    (() async {
+      var effectiveValue = newValue;
+      if (newValue && !explainerSeen) {
+        final confirmed = await showConfirmActionDialog(
+          context: context,
+          title: 'Proyección fin de mes',
+          content:
+              'Te muestra cuánto vas a gastar al terminar el mes, siguiendo el ritmo que llevás hasta ahora. Ojo: es un cálculo simple, no distingue gastos de una sola vez (tarjetas, servicios, cuotas), así que puede variar. ¿La activamos?',
+          confirmLabel: 'Activar',
+        );
+        if (!confirmed || !context.mounted) {
+          return;
+        }
+        effectiveValue = true;
+      }
+
+      await ref
+          .read(settingsControllerProvider.notifier)
+          .setMonthProjectionEnabled(enabled: effectiveValue);
+      if (effectiveValue && !explainerSeen) {
+        await ref
+            .read(settingsControllerProvider.notifier)
+            .markMonthProjectionExplainerSeen();
+      }
+    })().catchError((Object e, StackTrace s) {
+      debugPrint('Month projection toggle error: $e\n$s');
+    }),
+  );
 }
 
 class _HouseholdActionsCard extends ConsumerWidget {
@@ -419,10 +468,9 @@ class _DeleteAccountTile extends ConsumerWidget {
           if (!context.mounted) {
             return;
           }
-          result.when(
-            (_) => context.go(AppRoute.login.path),
-            (failure) => context.showErrorSnackBar(failure.message),
-          );
+          result.when((_) {
+            ref.read(navigatorProvider).go(AppRoute.login.path);
+          }, (failure) => context.showErrorSnackBar(failure.message));
         },
       ),
     );
@@ -442,8 +490,16 @@ class _LegalCard extends StatelessWidget {
             title: const Text('Política de privacidad'),
             subtitle: const Text('Cómo usamos tus datos'),
             trailing: const Icon(Icons.open_in_new, size: 20),
-            onTap: () =>
-                _openExternalUrl(context, LegalConfig.privacyPolicyUrl),
+            onTap: () {
+              unawaited(
+                _openExternalUrl(
+                  context,
+                  LegalConfig.privacyPolicyUrl,
+                ).catchError((Object e, StackTrace s) {
+                  // Already handled inside _openExternalUrl; silent fail ok.
+                }),
+              );
+            },
           ),
           const Divider(height: 1),
           ListTile(
@@ -451,7 +507,16 @@ class _LegalCard extends StatelessWidget {
             title: const Text('Términos y condiciones'),
             subtitle: const Text('Reglas de uso de la app'),
             trailing: const Icon(Icons.open_in_new, size: 20),
-            onTap: () => _openExternalUrl(context, LegalConfig.termsUrl),
+            onTap: () {
+              unawaited(
+                _openExternalUrl(context, LegalConfig.termsUrl).catchError((
+                  Object e,
+                  StackTrace s,
+                ) {
+                  // Already handled inside _openExternalUrl; silent fail ok.
+                }),
+              );
+            },
           ),
           const Divider(height: 1),
           ListTile(
@@ -459,8 +524,16 @@ class _LegalCard extends StatelessWidget {
             title: const Text('Eliminar cuenta (web)'),
             subtitle: const Text('Pedir la baja desde el navegador'),
             trailing: const Icon(Icons.open_in_new, size: 20),
-            onTap: () =>
-                _openExternalUrl(context, LegalConfig.accountDeletionUrl),
+            onTap: () {
+              unawaited(
+                _openExternalUrl(
+                  context,
+                  LegalConfig.accountDeletionUrl,
+                ).catchError((Object e, StackTrace s) {
+                  // Already handled inside _openExternalUrl; silent fail ok.
+                }),
+              );
+            },
           ),
         ],
       ),

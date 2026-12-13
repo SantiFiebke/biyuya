@@ -9,8 +9,8 @@ import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/widgets/category_dropdown.dart';
 import 'package:biyuya/src/features/expenses/presentation/widgets/create_category_bottom_sheet.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +31,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
-  late DateTime _selectedDate;
+  DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
 
   bool get isEditing => widget.expense != null;
@@ -53,6 +53,22 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
     );
     _selectedCategoryId = expense?.categoryId ?? widget.initialCategoryId;
     _selectedDate = expense?.date ?? DateTime.now();
+  }
+
+  void _onCategoryIdChanged(int? id) {
+    if (id == -1 || id == null) {
+      // Async bottom-sheet creation handled in a separate fire-and-forget call.
+      unawaited(_handleCreateCategory(context, ref));
+      return;
+    }
+    setState(() => _selectedCategoryId = id);
+  }
+
+  Future<void> _handleCreateCategory(BuildContext ctx, WidgetRef r) async {
+    final newId = await showCreateCategorySheet(ctx, r);
+    if (mounted) {
+      setState(() => _selectedCategoryId = newId);
+    }
   }
 
   @override
@@ -81,7 +97,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
       lastDate: DateTime.now(),
       locale: const Locale('es', 'AR'),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
@@ -92,7 +108,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go(AppRoute.home.path);
+      ref.read(navigatorProvider).go(AppRoute.home.path);
     }
   }
 
@@ -112,14 +128,16 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
     }
 
     final description = _descriptionController.text.trim();
+    final categoryId = _selectedCategoryId!; // non-null: checked above
+    final expenseId = widget.expense?.id;
     final success = await ref
         .read(expenseControllerProvider.notifier)
         .submitExpense(
           amount: amount,
           description: description.isEmpty ? null : description,
-          categoryId: _selectedCategoryId!,
+          categoryId: categoryId,
           date: _selectedDate,
-          expenseId: widget.expense?.id,
+          expenseId: expenseId,
         );
 
     if (!mounted) {
@@ -138,8 +156,6 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     // Clear a stale selection (e.g. deep-link categoryId that no longer
     // exists) once categories finish loading. Registered in build, not
     // initState, so the first frame is not lost.
@@ -178,26 +194,10 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
               const SizedBox(height: 12),
 
               // ── Categoría ──
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 4,
-                  ),
-                  child: CategoryDropdown(
-                    selectedCategoryId: _selectedCategoryId,
-                    enabled: !_saving,
-                    onChanged: (id) async {
-                      if (id != -1) {
-                        setState(() => _selectedCategoryId = id);
-                        return;
-                      }
-                      final newId = await showCreateCategorySheet(context, ref);
-                      setState(() => _selectedCategoryId = newId);
-                    },
-                  ),
-                ),
+              _CategoryCard(
+                selectedCategoryId: _selectedCategoryId,
+                enabled: !_saving,
+                onChanged: _onCategoryIdChanged,
               ),
               const SizedBox(height: 12),
 
@@ -219,29 +219,9 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
               const SizedBox(height: 12),
 
               // ── Descripción ──
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 4,
-                  ),
-                  child: TextFormField(
-                    controller: _descriptionController,
-                    decoration: InputDecoration(
-                      labelText: 'Descripción (opcional)',
-                      hintText: 'Ej: Compra en el supermercado, etc.',
-                      hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    maxLines: 3,
-                    maxLength: FormValidators.descriptionMaxLength,
-                    textCapitalization: TextCapitalization.sentences,
-                    enabled: !_saving,
-                    validator: FormValidators.description,
-                  ),
-                ),
+              _DescriptionCard(
+                controller: _descriptionController,
+                enabled: !_saving,
               ),
               const SizedBox(height: 32),
 
@@ -249,9 +229,13 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
               ElevatedButton(
                 onPressed: _saving
                     ? null
-                    : () async {
-                        unawaited(HapticFeedback.mediumImpact());
-                        await _submit();
+                    : () {
+                        final future = _submit();
+                        unawaited(
+                          future.catchError((Object e, StackTrace st) {
+                            debugPrint('Expense submit error: $e\n$st');
+                          }),
+                        );
                       },
                 child: _saving
                     ? const SizedBox(
@@ -277,6 +261,68 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
 // ---------------------------------------------------------------------------
 // Sub-widgets extraídos (dumb, StatelessWidget)
 // ---------------------------------------------------------------------------
+
+/// Tarjeta de selección de categoría con botón para crear nueva.
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({
+    required this.selectedCategoryId,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final int? selectedCategoryId;
+  final bool enabled;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        child: CategoryDropdown(
+          selectedCategoryId: selectedCategoryId,
+          enabled: enabled,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta de campo de texto para la descripción opcional.
+class _DescriptionCard extends StatelessWidget {
+  const _DescriptionCard({required this.controller, required this.enabled});
+
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        child: TextFormField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: 'Descripción (opcional)',
+            hintText: 'Ej: Compra en el supermercado, etc.',
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          maxLines: 3,
+          maxLength: FormValidators.descriptionMaxLength,
+          textCapitalization: TextCapitalization.sentences,
+          enabled: enabled,
+          validator: FormValidators.description,
+        ),
+      ),
+    );
+  }
+}
 
 /// Sección hero: monto grande centrado con prefijo `$`.
 class _AmountHero extends StatelessWidget {

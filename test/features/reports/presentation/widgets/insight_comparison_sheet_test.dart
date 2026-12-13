@@ -221,6 +221,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Sections now carry a title row, so the previous month sits below the
+      // initial sheet height; scroll it into view first.
+      for (var i = 0; i < 6 && !tester.any(find.text('Taxi')); i++) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
+        await tester.pumpAndSettle();
+      }
+
       // Taxi solo existe en el mes anterior y se lista normal.
       expect(find.text('Taxi'), findsOneWidget);
       final taxiTile = find
@@ -235,18 +242,17 @@ void main() {
         findsNothing,
       );
 
-      // Almuerzo previo tampoco lleva chips.
-      final almuerzoTiles = find.ancestor(
-        of: find.text('Almuerzo'),
-        matching: find.byType(ListTile),
-      );
-      final previousAlmuerzo = almuerzoTiles.at(1);
+      // Almuerzo previo tampoco lleva chips (el último renderizado es el del
+      // mes anterior: el del mes actual va primero).
+      final prevAlmuerzo = find
+          .ancestor(of: find.text('Almuerzo'), matching: find.byType(ListTile))
+          .last;
       expect(
-        find.descendant(of: previousAlmuerzo, matching: find.text('Nuevo')),
+        find.descendant(of: prevAlmuerzo, matching: find.text('Nuevo')),
         findsNothing,
       );
       expect(
-        find.descendant(of: previousAlmuerzo, matching: find.text('Grande')),
+        find.descendant(of: prevAlmuerzo, matching: find.text('Grande')),
         findsNothing,
       );
     });

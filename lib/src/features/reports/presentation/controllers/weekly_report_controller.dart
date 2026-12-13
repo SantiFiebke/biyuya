@@ -7,6 +7,7 @@ import 'package:biyuya/src/features/categories/provider/categories_provider.dart
 import 'package:biyuya/src/features/reports/domain/entities/weekly_report.dart';
 import 'package:biyuya/src/features/reports/provider/report_repository_provider.dart';
 import 'package:equatable/equatable.dart';
+import 'package:logger/logger.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'weekly_report_controller.g.dart';
@@ -24,7 +25,7 @@ class WeeklyReportState extends Equatable {
   List<Object?> get props => [report, weekStart];
 }
 
-@Riverpod(keepAlive: true)
+@riverpod
 class WeeklyReportController extends _$WeeklyReportController
     with RequestGuard {
   @override
@@ -60,13 +61,18 @@ class WeeklyReportController extends _$WeeklyReportController
     }
 
     // Retiene el reporte anterior durante la recarga (sin salto de layout).
-    // ignore: invalid_use_of_internal_member
+    // ignore: invalid_use_of_internal_member — retener valor previo en AsyncLoading
     state = const AsyncLoading<WeeklyReportState>().copyWithPrevious(state);
     final result = await runLatest(() async {
       List<Category> categories;
       try {
         categories = await ref.read(categoriesProvider.future);
-      } on Object catch (_) {
+      } on Exception catch (e, stackTrace) {
+        Logger().e(
+          'Failed to load categories',
+          error: e,
+          stackTrace: stackTrace,
+        );
         categories = const <Category>[];
       }
       return await ref

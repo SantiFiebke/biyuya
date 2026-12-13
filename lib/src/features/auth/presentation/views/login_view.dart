@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_form_controller.dart';
+import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LoginView extends ConsumerStatefulWidget {
@@ -26,17 +28,24 @@ class _LoginViewState extends ConsumerState<LoginView> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  // A void-returning seam. Do NOT promote this to Future<void> — that
+  // reopens the arrow-callback hole where the Future and its error hit the floor.
+  void _submit() {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    await ref
-        .read(authFormControllerProvider.notifier)
-        .login(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
+    unawaited(
+      ref
+          .read(authFormControllerProvider.notifier)
+          .login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )
+          .catchError((Object e, StackTrace s) {
+            // swallowed errors handled by ref.listen riverpod listener
+          }),
+    );
   }
 
   @override
@@ -67,6 +76,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                     child: Image.asset(
                       'images/logo_no_background.png',
                       width: 150,
+                      cacheWidth: 150,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -129,7 +139,9 @@ class _LoginViewState extends ConsumerState<LoginView> {
                   TextButton(
                     onPressed: isLoading
                         ? null
-                        : () => context.push(AppRoute.register.path),
+                        : () => ref
+                              .read(navigatorProvider)
+                              .push(AppRoute.register.path),
                     child: const Text('¿No tenés cuenta? Registrate acá'),
                   ),
                 ],

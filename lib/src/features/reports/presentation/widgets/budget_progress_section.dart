@@ -69,7 +69,7 @@ class BudgetProgressRow extends StatelessWidget {
     );
     final stateColor = switch (status) {
       WeeklyBudgetStatus.ok => appColors?.income ?? theme.colorScheme.primary,
-      WeeklyBudgetStatus.warning => Colors.amber.shade600,
+      WeeklyBudgetStatus.warning => theme.colorScheme.outlineVariant,
       WeeklyBudgetStatus.exceeded =>
         appColors?.expense ?? theme.colorScheme.error,
     };

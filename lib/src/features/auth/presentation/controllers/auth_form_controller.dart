@@ -47,10 +47,7 @@ class AuthFormController extends _$AuthFormController {
   void _handleResult<T, E>(Result<T, E> result) {
     result.when(
       (success) {
-        // Leave state as AsyncLoading — button stays disabled until
-        // GoRouter redirect disposes this view after Supabase auth
-        // stream fires. Setting AsyncData here would re-enable the
-        // button, creating a race condition window for double-click.
+        state = const AsyncData(null);
       },
       (failure) {
         state = AsyncError(failure as Object, StackTrace.current);

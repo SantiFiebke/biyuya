@@ -21,12 +21,17 @@ Future<List<Expense>> expensesByMonth(
     return const <Expense>[];
   }
 
-  final pending = await ref.watch(pendingExpenseStoreProvider).load();
+  final pendingStore = ref.watch(pendingExpenseStoreProvider);
+  final repository = ref.watch(expenseRepositoryProvider);
+
+  final pending = await pendingStore.load();
   final pendingForMonth = expensesForMonth(pending, year, month);
 
-  final result = await ref
-      .watch(expenseRepositoryProvider)
-      .getExpensesByMonth(householdId: householdId, year: year, month: month);
+  final result = await repository.getExpensesByMonth(
+    householdId: householdId,
+    year: year,
+    month: month,
+  );
 
   return result.when<List<Expense>>(
     (synced) => mergeExpensesByDateDesc(synced, pendingForMonth),

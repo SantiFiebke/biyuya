@@ -14,6 +14,26 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'router_provider.g.dart';
 
+/// Minimal route-change debug logger registered as [NavigatorObserver].
+class _RouteLogger extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    debugPrint('[Route] push -> ${route.settings.name}');
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute != null) {
+      debugPrint('[Route] replace -> ${newRoute.settings.name}');
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    debugPrint('[Route] pop -> ${route.settings.name}');
+  }
+}
+
 /// Deep link objetivo guardado hasta que la sesión resuelva (cold start).
 ///
 /// [AuthSessionController] arranca en `loading`; si navegáramos en ese momento
@@ -81,6 +101,7 @@ GoRouter router(Ref ref) {
       GoRoute(
         path: '${AppRoute.categories.path}/:id/edit',
         builder: (context, state) {
+          // Deep link may omit extra; fall back to empty (create) form.
           final category = state.extra as Category?;
           return CategoryFormView(category: category);
         },
@@ -119,6 +140,7 @@ GoRouter router(Ref ref) {
                   GoRoute(
                     path: ':id/edit',
                     builder: (context, state) {
+                      // Deep link may omit extra — fall back to empty form.
                       final expense = state.extra as Expense?;
                       return ExpenseFormView(expense: expense);
                     },
@@ -126,13 +148,10 @@ GoRouter router(Ref ref) {
                   GoRoute(
                     path: ':id',
                     builder: (context, state) {
-                      final expense = state.extra as Expense?;
-                      if (expense == null) {
-                        return const Scaffold(
-                          body: Center(child: Text('Gasto no encontrado')),
-                        );
-                      }
-                      return ExpenseDetailView(expense: expense);
+                      final expenseId = int.tryParse(
+                        state.pathParameters['id'] ?? '',
+                      );
+                      return ExpenseDetailView(expenseId: expenseId);
                     },
                   ),
                 ],
@@ -162,6 +181,7 @@ GoRouter router(Ref ref) {
         ],
       ),
     ],
+    observers: [_RouteLogger()],
     redirect: (context, state) {
       final authSessionAsync = ref.read(authSessionControllerProvider);
 

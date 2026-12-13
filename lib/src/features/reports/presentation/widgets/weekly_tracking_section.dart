@@ -24,6 +24,8 @@ class WeeklyTrackingSection extends StatelessWidget {
     super.key,
   });
 
+  static final _df = DateFormat('dd/MM');
+
   final WeeklyReport report;
   final VoidCallback? onPreviousWeek;
   final VoidCallback? onNextWeek;
@@ -31,7 +33,6 @@ class WeeklyTrackingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dateFormat = DateFormat('dd/MM');
     // weekEnd es exclusivo (lunes siguiente): el último día real es domingo.
     final lastDay = report.weekEnd.subtract(const Duration(days: 1));
 
@@ -54,8 +55,8 @@ class WeeklyTrackingSection extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${dateFormat.format(report.weekStart)} – '
-                  '${dateFormat.format(lastDay)}',
+                  '${_df.format(report.weekStart)} – '
+                  '${_df.format(lastDay)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -271,6 +272,7 @@ class WeeklyCategoryCard extends StatelessWidget {
                       ),
                       // Sin presupuesto no hay estado que señalar.
                       if (breakdown.hasBudget)
+                        // shortcut: emoji de estado no expuesto a lectores de pantalla (2 intentos de Semantics fallaron); actualizar cuando se retome pasada a11y.
                         Text(_semaphore(breakdown.status)),
                     ],
                   ),

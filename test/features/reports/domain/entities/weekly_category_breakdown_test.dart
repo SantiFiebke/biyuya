@@ -85,10 +85,7 @@ void main() {
 
     test('amount exactly 85% is ok (<= 85%)', () {
       expect(
-        WeeklyCategoryBreakdown.computeStatus(
-          amount: 85,
-          weeklyBudget: budget,
-        ),
+        WeeklyCategoryBreakdown.computeStatus(amount: 85, weeklyBudget: budget),
         WeeklyBudgetStatus.ok,
       );
     });

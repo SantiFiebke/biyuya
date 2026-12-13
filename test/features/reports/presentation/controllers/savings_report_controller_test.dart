@@ -60,7 +60,7 @@ void main() {
     });
 
     test('build auto-loads savings report via microtask', () async {
-      container.read(savingsReportControllerProvider);
+      container.listen(savingsReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = container.read(savingsReportControllerProvider);
@@ -77,28 +77,35 @@ void main() {
         ),
       ).thenAnswer((_) async => const Error(ReportFailure('db error')));
 
-      container.read(savingsReportControllerProvider);
+      container.listen(savingsReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       expect(container.read(savingsReportControllerProvider).hasError, isTrue);
     });
 
-    test('refresh reloads the selected month without resetting to now()', () async {
-      container.read(savingsReportControllerProvider);
-      await waitForLoad();
+    test(
+      'refresh reloads the selected month without resetting to now()',
+      () async {
+        container.listen(savingsReportControllerProvider, (_, _) {});
+        await waitForLoad();
 
-      final now = DateTime.now();
-      final notifier = container.read(savingsReportControllerProvider.notifier);
+        final now = DateTime.now();
+        final notifier = container.read(
+          savingsReportControllerProvider.notifier,
+        );
 
-      savingsCalls.clear();
-      await notifier.refresh();
+        // Let the build-scheduled auto-load record its call before snapshotting.
+        await waitForLoad();
+        savingsCalls.clear();
+        await notifier.refresh();
 
-      expect(savingsCalls, ['${now.year}-${now.month}']);
-      final state = container.read(savingsReportControllerProvider);
-      expect(state.value!.year, now.year);
-      expect(state.value!.month, now.month);
-      expect(state.value!.report, isNotNull);
-    });
+        expect(savingsCalls, ['${now.year}-${now.month}']);
+        final state = container.read(savingsReportControllerProvider);
+        expect(state.value!.year, now.year);
+        expect(state.value!.month, now.month);
+        expect(state.value!.report, isNotNull);
+      },
+    );
 
     test('householdId null keeps state with null report', () async {
       final noHousehold = ProviderContainer(
@@ -111,7 +118,7 @@ void main() {
       );
       addTearDown(noHousehold.dispose);
 
-      noHousehold.read(savingsReportControllerProvider);
+      noHousehold.listen(savingsReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = noHousehold.read(savingsReportControllerProvider);

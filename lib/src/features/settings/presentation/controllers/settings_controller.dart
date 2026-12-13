@@ -6,7 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'settings_controller.g.dart';
 
-@Riverpod(keepAlive: true)
+@Riverpod()
 class SettingsController extends _$SettingsController {
   bool _touched = false;
 

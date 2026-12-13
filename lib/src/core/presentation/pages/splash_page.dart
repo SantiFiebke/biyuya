@@ -10,7 +10,11 @@ class SplashPage extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset('images/logo_no_background.png', width: 180),
+            Image.asset(
+              'images/logo_no_background.png',
+              width: 180,
+              cacheWidth: 180,
+            ),
             const SizedBox(height: 32),
             const CircularProgressIndicator.adaptive(),
           ],

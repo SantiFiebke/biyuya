@@ -12,9 +12,10 @@ import 'package:biyuya/src/features/reports/domain/repositories/report_repositor
 import 'package:multiple_result/multiple_result.dart';
 
 class ReportRepositoryImpl implements ReportRepositoryBase {
-  const ReportRepositoryImpl(this._expenseRepository);
+  const ReportRepositoryImpl(this._expenseRepository, this._categoryCache);
 
   final ExpenseRepositoryBase _expenseRepository;
+  final CategoryCache _categoryCache;
 
   @override
   Future<Result<MonthlyReport, ReportFailure>> getMonthlyReport({
@@ -23,50 +24,72 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
     required int month,
     required List<Category> categories,
   }) async {
-    try {
-      final currentExpenses = await _fetchExpensesByMonth(
-        householdId: householdId,
-        year: year,
-        month: month,
-      );
+    final currentResult = await _expenseRepository.getExpensesByMonth(
+      householdId: householdId,
+      year: year,
+      month: month,
+    );
 
-      final previousMonth = month == 1 ? 12 : month - 1;
-      final previousYear = month == 1 ? year - 1 : year;
-      final previousExpenses = await _fetchExpensesByMonth(
-        householdId: householdId,
-        year: previousYear,
-        month: previousMonth,
-      );
+    return await currentResult
+        .when<Future<Result<MonthlyReport, ReportFailure>>>(
+          (currentExpenses) async {
+            final previousMonth = month == 1 ? 12 : month - 1;
+            final previousYear = month == 1 ? year - 1 : year;
+            final previousResult = await _expenseRepository.getExpensesByMonth(
+              householdId: householdId,
+              year: previousYear,
+              month: previousMonth,
+            );
 
-      final excludedIds = excludedCategoryIds(categories);
+            return await previousResult
+                .when<Future<Result<MonthlyReport, ReportFailure>>>(
+                  (previousExpenses) {
+                    final excludedIds = excludedCategoryIds(categories);
 
-      final total = sumCountableExpenses(currentExpenses, excludedIds);
-      final previousTotal = sumCountableExpenses(previousExpenses, excludedIds);
+                    final total = sumCountableExpenses(
+                      currentExpenses,
+                      excludedIds,
+                    );
+                    final previousTotal = sumCountableExpenses(
+                      previousExpenses,
+                      excludedIds,
+                    );
 
-      final variation = previousTotal > 0
-          ? ((total - previousTotal) / previousTotal) * 100
-          : 0.0;
+                    final variation = previousTotal > 0
+                        ? ((total - previousTotal) / previousTotal) * 100
+                        : 0.0;
 
-      final categoryBreakdowns = _calculateCategoryBreakdowns(
-        expenses: currentExpenses,
-        previousExpenses: previousExpenses,
-        total: total,
-        categories: categories,
-      );
+                    final categoryBreakdowns = _calculateCategoryBreakdowns(
+                      expenses: currentExpenses,
+                      previousExpenses: previousExpenses,
+                      total: total,
+                      categories: categories,
+                    );
 
-      return Success(
-        MonthlyReport(
-          total: total,
-          previousTotal: previousTotal,
-          variation: variation,
-          categoryBreakdowns: categoryBreakdowns,
-          year: year,
-          month: month,
-        ),
-      );
-    } on Exception catch (e) {
-      return Error(ReportFailure('Error al generar reporte: $e'));
-    }
+                    return Future.value(
+                      Success<MonthlyReport, ReportFailure>(
+                        MonthlyReport(
+                          total: total,
+                          previousTotal: previousTotal,
+                          variation: variation,
+                          categoryBreakdowns: categoryBreakdowns,
+                          year: year,
+                          month: month,
+                        ),
+                      ),
+                    );
+                  },
+                  (failure) => Future.value(
+                    Error<MonthlyReport, ReportFailure>(
+                      ReportFailure(failure.message),
+                    ),
+                  ),
+                );
+          },
+          (failure) => Future.value(
+            Error<MonthlyReport, ReportFailure>(ReportFailure(failure.message)),
+          ),
+        );
   }
 
   @override
@@ -75,50 +98,60 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
     required DateTime weekStart,
     required List<Category> categories,
   }) async {
-    try {
-      // ponytail: un solo fetch de todos los gastos del hogar y filtro en
-      // memoria; una semana cruza meses, así que getExpensesByMonth no sirve.
-      // Si el volumen crece, pasar a getExpensesPage con rango de fechas.
-      final expenses = await _fetchExpenses(householdId: householdId);
+    final result = await _expenseRepository.getExpenses(
+      householdId: householdId,
+    );
 
-      final weekEnd = weekStart.add(const Duration(days: 7));
-      final previousStart = weekStart.subtract(const Duration(days: 7));
+    return await result.when<Future<Result<WeeklyReport, ReportFailure>>>(
+      (expenses) async {
+        // ponytail: un solo fetch de todos los gastos del hogar y filtro en
+        // memoria; una semana cruza meses, así que getExpensesByMonth no sirve.
+        // Si el volumen crece, pasar a getExpensesPage con rango de fechas.
+        final weekEnd = weekStart.add(const Duration(days: 7));
+        final previousStart = weekStart.subtract(const Duration(days: 7));
 
-      final currentWeek = expenses
-          .where((e) => !e.date.isBefore(weekStart) && e.date.isBefore(weekEnd))
-          .toList();
-      final previousWeek = expenses
-          .where(
-            (e) =>
-                !e.date.isBefore(previousStart) && e.date.isBefore(weekStart),
-          )
-          .toList();
+        final currentWeek = expenses
+            .where(
+              (e) => !e.date.isBefore(weekStart) && e.date.isBefore(weekEnd),
+            )
+            .toList();
+        final previousWeek = expenses
+            .where(
+              (e) =>
+                  !e.date.isBefore(previousStart) && e.date.isBefore(weekStart),
+            )
+            .toList();
 
-      final excludedIds = excludedCategoryIds(categories);
-      final total = sumCountableExpenses(currentWeek, excludedIds);
-      final previousWeekTotal = sumCountableExpenses(previousWeek, excludedIds);
-      final variation = previousWeekTotal > 0
-          ? ((total - previousWeekTotal) / previousWeekTotal) * 100
-          : 0.0;
+        final excludedIds = excludedCategoryIds(categories);
+        final total = sumCountableExpenses(currentWeek, excludedIds);
+        final previousWeekTotal = sumCountableExpenses(
+          previousWeek,
+          excludedIds,
+        );
+        final variation = previousWeekTotal > 0
+            ? ((total - previousWeekTotal) / previousWeekTotal) * 100
+            : 0.0;
 
-      return Success(
-        WeeklyReport(
-          weekStart: weekStart,
-          weekEnd: weekEnd,
-          total: total,
-          previousWeekTotal: previousWeekTotal,
-          variation: variation,
-          breakdowns: _calculateWeeklyBreakdowns(
-            expenses: currentWeek,
-            categories: categories,
+        return Success(
+          WeeklyReport(
+            weekStart: weekStart,
+            weekEnd: weekEnd,
+            total: total,
+            previousWeekTotal: previousWeekTotal,
+            variation: variation,
+            breakdowns: _calculateWeeklyBreakdowns(
+              expenses: currentWeek,
+              categories: categories,
+            ),
+            year: weekStart.year,
+            week: _weekOfYear(weekStart),
           ),
-          year: weekStart.year,
-          week: _weekOfYear(weekStart),
-        ),
-      );
-    } on Exception catch (e) {
-      return Error(ReportFailure('Error al generar reporte semanal: $e'));
-    }
+        );
+      },
+      (failure) => Future.value(
+        Error<WeeklyReport, ReportFailure>(ReportFailure(failure.message)),
+      ),
+    );
   }
 
   @override
@@ -127,101 +160,87 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
     required int year,
     required int month,
   }) async {
-    try {
-      final categories = await _loadHouseholdCategories(householdId);
-      // excludedCategoryIds = categorías no-gasto (is_expense = false): para
-      // el reporte de ahorro son los movimientos que suman al total.
-      final savingsIds = excludedCategoryIds(categories);
-      final categoryNames = {
-        for (final category in categories) category.id: category.name,
-      };
+    final categories = await _loadHouseholdCategories(householdId);
+    // excludedCategoryIds = categorías no-gasto (is_expense = false): para
+    // el reporte de ahorro son los movimientos que suman al total.
+    final savingsIds = excludedCategoryIds(categories);
+    final categoryNames = {
+      for (final category in categories) category.id: category.name,
+    };
 
-      final monthExpenses = await _fetchExpensesByMonth(
-        householdId: householdId,
-        year: year,
-        month: month,
-      );
-
-      final entries = <SavingsEntry>[
-        for (final expense in monthExpenses)
-          if (savingsIds.contains(expense.categoryId))
-            SavingsEntry(
-              date: expense.date,
-              amount: expense.amount,
-              description: expense.description,
-              source: categoryNames[expense.categoryId],
-            ),
-      ];
-      final totalSaved = entries.fold<double>(
-        0,
-        (sum, entry) => sum + entry.amount,
-      );
-
-      // Meta = gasto total de los últimos 3 meses: mes del reporte + los 2
-      // anteriores (con cruce de año).
-      var windowTotal = sumCountableExpenses(monthExpenses, savingsIds);
-      var windowYear = year;
-      var windowMonth = month;
-      for (var i = 0; i < 2; i++) {
-        windowMonth -= 1;
-        if (windowMonth < 1) {
-          windowMonth = 12;
-          windowYear -= 1;
-        }
-        final previousExpenses = await _fetchExpensesByMonth(
-          householdId: householdId,
-          year: windowYear,
-          month: windowMonth,
-        );
-        windowTotal += sumCountableExpenses(previousExpenses, savingsIds);
-      }
-      final goalAmount = windowTotal;
-      final progressPct = goalAmount > 0
-          ? (totalSaved / goalAmount) * 100
-          : 0.0;
-
-      return Success(
-        SavingsReport(
-          year: year,
-          month: month,
-          totalSaved: totalSaved,
-          goalAmount: goalAmount,
-          progressPct: progressPct,
-          entries: entries,
-        ),
-      );
-    } on Exception catch (e) {
-      return Error(ReportFailure('Error al generar reporte de ahorro: $e'));
-    }
-  }
-
-  Future<List<Expense>> _fetchExpenses({required int householdId}) async {
-    final result = await _expenseRepository.getExpenses(
-      householdId: householdId,
-    );
-    // ponytail: unwrap here so the existing `on Exception` maps any
-    // ExpenseFailure to a ReportFailure, igual que _fetchExpensesByMonth.
-    return result.when<List<Expense>>(
-      (expenses) => expenses,
-      (failure) => throw _ExpensesFetchException(failure.message),
-    );
-  }
-
-  Future<List<Expense>> _fetchExpensesByMonth({
-    required int householdId,
-    required int year,
-    required int month,
-  }) async {
-    final result = await _expenseRepository.getExpensesByMonth(
+    final monthResult = await _expenseRepository.getExpensesByMonth(
       householdId: householdId,
       year: year,
       month: month,
     );
-    // ponytail: unwrap here so the existing `on Exception` in getMonthlyReport
-    // maps any ExpenseFailure to a ReportFailure.
-    return result.when<List<Expense>>(
-      (expenses) => expenses,
-      (failure) => throw _ExpensesFetchException(failure.message),
+
+    return await monthResult.when<Future<Result<SavingsReport, ReportFailure>>>(
+      (monthExpenses) async {
+        final entries = <SavingsEntry>[
+          for (final expense in monthExpenses)
+            if (savingsIds.contains(expense.categoryId))
+              SavingsEntry(
+                date: expense.date,
+                amount: expense.amount,
+                description: expense.description,
+                source: categoryNames[expense.categoryId],
+              ),
+        ];
+        final totalSaved = entries.fold<double>(
+          0,
+          (sum, entry) => sum + entry.amount,
+        );
+
+        // Meta = gasto total de los últimos 3 meses: mes del reporte + los 2
+        // anteriores (con cruce de año).
+        var windowTotal = sumCountableExpenses(monthExpenses, savingsIds);
+        var windowYear = year;
+        var windowMonth = month;
+        for (var i = 0; i < 2; i++) {
+          windowMonth -= 1;
+          if (windowMonth < 1) {
+            windowMonth = 12;
+            windowYear -= 1;
+          }
+          final prevResult = await _expenseRepository.getExpensesByMonth(
+            householdId: householdId,
+            year: windowYear,
+            month: windowMonth,
+          );
+          var hasError = false;
+          var errMsg = '';
+          final prevExpenses = prevResult.when<List<Expense>>(
+            (success) => success,
+            (err) {
+              hasError = true;
+              errMsg = err.message;
+              return const [];
+            },
+          );
+          if (hasError) {
+            return Error<SavingsReport, ReportFailure>(ReportFailure(errMsg));
+          }
+          windowTotal += sumCountableExpenses(prevExpenses, savingsIds);
+        }
+        final goalAmount = windowTotal;
+        final progressPct = goalAmount > 0
+            ? (totalSaved / goalAmount) * 100
+            : 0.0;
+
+        return Success(
+          SavingsReport(
+            year: year,
+            month: month,
+            totalSaved: totalSaved,
+            goalAmount: goalAmount,
+            progressPct: progressPct,
+            entries: entries,
+          ),
+        );
+      },
+      (failure) => Future.value(
+        Error<SavingsReport, ReportFailure>(ReportFailure(failure.message)),
+      ),
     );
   }
 
@@ -321,7 +340,7 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
   /// Categorías del hogar desde la caché local que `categoriesProvider` ya
   /// pobló (la firma de [getSavingsReport] no las recibe).
   Future<List<Category>> _loadHouseholdCategories(int householdId) async {
-    final cached = await const CategoryCache().load();
+    final cached = await _categoryCache.load();
     if (cached == null) {
       return const <Category>[];
     }
@@ -329,20 +348,9 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
   }
 
   /// Número de semana dentro del año (semanas que empiezan en lunes).
-  /// ponytail: no es ISO-8601 (año vecino en semana 1); suficiente para
-  /// mostrar "Semana N". Usar cálculo ISO si se necesita intercambio de datos.
   int _weekOfYear(DateTime date) {
     final jan1 = DateTime(date.year);
     final daysSinceMonday = date.difference(jan1).inDays + jan1.weekday - 1;
     return daysSinceMonday ~/ 7 + 1;
   }
-}
-
-class _ExpensesFetchException implements Exception {
-  const _ExpensesFetchException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
 }

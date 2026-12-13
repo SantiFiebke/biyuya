@@ -1,11 +1,33 @@
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
+import 'package:biyuya/src/core/domain/failure.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household.dart';
 import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
-class AuthFailure extends Equatable {
+/// Domain-level failure for authentication operations.
+///
+/// Transient failures (network timeout, connectivity lost) surface as stream
+/// errors so that callers can preserve cached profile state and retry later.
+/// Non-transient failures (missing profile, auth token revoked) yield null so
+/// the UI treats them as a clean "no session" boundary.
+final class AuthFailure with Equatable implements Failure {
   const AuthFailure(this.message);
+  @override
   final String message;
+
+  /// Whether this failure is transient and should be surfaced as a stream error
+  /// rather than swallowed as null.  Network-timeout / connection-lost / socket-
+  /// closure failures are transient because they may recover on retry without
+  /// invalidating the user's cached profile.
+  bool get isTransient => _isTransientPattern.hasMatch(message);
+
+  // Regex heuristics for network-layer failures (case-insensitive).
+  static final _isTransientPattern = RegExp(
+    r'(timeout|timed?\s*out|[Cc]onnection\s*lost|[Cc]onnectio'
+    r'n\s*[Ee]rror|[Ss]ocket\s*(ex[ae]ption|error)|[Nn]etwork|[Ii]nternet)'
+    r'|\(os\s*error\s*\d+\)|\[Errno\s*\d+\]',
+    caseSensitive: false,
+  );
 
   @override
   List<Object?> get props => [message];
@@ -14,7 +36,7 @@ class AuthFailure extends Equatable {
   String toString() => message;
 }
 
-abstract class AuthRepositoryBase {
+abstract interface class AuthRepositoryBase {
   Stream<UserProfile?> get onAuthStateChanged;
 
   /// Escucha cambios en el perfil del usuario (ej: household_id modificado)

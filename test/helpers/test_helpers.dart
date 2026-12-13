@@ -10,8 +10,10 @@ import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart'
 import 'package:biyuya/src/features/reports/domain/entities/savings_report.dart';
 import 'package:biyuya/src/features/reports/domain/entities/weekly_report.dart';
 import 'package:biyuya/src/features/reports/domain/repositories/report_repository_base.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalMaterialLocalizations;
+    hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';

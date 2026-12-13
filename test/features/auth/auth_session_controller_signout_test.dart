@@ -276,7 +276,12 @@ void main() {
     await pumpEventQueue();
 
     // Trigger the initial load of every reset target.
+    // expenseController is autoDispose: a bare read() would drop it (and its
+    // seeded load) before the assertions, so keep it alive with a no-op
+    // listener. It is intentionally not counted below: its reset proof uses
+    // the lazy-rebuild + Error-state check in expectFullSessionReset.
     container
+      ..listen(expenseControllerProvider, (_, _) {})
       ..read(categoryControllerProvider)
       ..read(expenseControllerProvider)
       ..read(expenseListControllerProvider)
@@ -324,8 +329,10 @@ void main() {
       container.read(categoryControllerProvider).value?.single.name,
       'Comida',
     );
-    // Synced expense + pending outbox entry.
+    // Synced expense from mock + pending from the outbox, merged by the
+    // controller's load path (mergeExpensesByDateDesc).
     expect(container.read(expenseControllerProvider).value, hasLength(2));
+    // Pending from the outbox is prepended to the server page.
     expect(container.read(expenseListControllerProvider).items, hasLength(2));
     expect(container.read(reportControllerProvider).value?.report?.total, 1500);
     expect(
@@ -432,8 +439,20 @@ void main() {
           'pending deep link not invalidated by $action — a stale '
           'target would hijack navigation for the next account.',
     );
-    // Widget prefs cleared by clearTotal inside _resetSessionState — covers
-    // the implicit auth-stream-null path too, not only explicit signOut.
+    // Widget prefs (daily total/date/featured) are NOT asserted here: this
+    // container keeps the (autoDispose) expenseController alive, and its
+    // post-invalidate rebuild legitimately re-syncs them via _emitExpenses /
+    // _syncFeaturedCategories — the test fakes are session-agnostic, so the
+    // rewritten value is indistinguishable from "never cleared". The reset's
+    // clearTotal is proven by the dedicated test below, in a container that
+    // never builds a widget-pref writer.
+  }
+
+  /// The reset's `WidgetDailyTotalSync.clearTotal()` must wipe all three widget
+  /// keys. Kept separate from [expectFullSessionReset]: this container never
+  /// reads/keeps expenseController, so nothing re-syncs the keys afterwards.
+  Future<void> expectWidgetPrefsCleared(String action) async {
+    final prefs = await SharedPreferences.getInstance();
     expect(
       prefs.getString('widget_daily_total'),
       isNull,
@@ -477,6 +496,60 @@ void main() {
       await pumpEventQueue();
 
       await expectFullSessionReset('deleteAccount');
+    });
+  });
+
+  group('reset clears widget prefs (no widget-pref writer alive)', () {
+    test('signOut wipes daily total, date and featured categories', () async {
+      SharedPreferences.setMockInitialValues({
+        'theme_mode': 2,
+        'widget_daily_total': '999.0',
+        'widget_daily_date': '2026-01-01',
+        'widget_featured_categories': '[{"id":1,"name":"Comida"}]',
+      });
+
+      final auth = StreamController<UserProfile?>();
+      addTearDown(() => unawaited(auth.close()));
+
+      final repo = MockAuthRepository();
+      when(() => repo.onAuthStateChanged).thenAnswer((_) => auth.stream);
+      when(
+        () => repo.onProfileChanged(userId: any(named: 'userId')),
+      ).thenAnswer((_) => const Stream<UserProfile?>.empty());
+      when(repo.signOut).thenAnswer((_) async => const Success(null));
+
+      // No expenseController read: nothing re-syncs the widget keys after the
+      // reset clears them.
+      final c = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repo),
+          supabaseClientProvider.overrideWithValue(MockSupabaseClient()),
+          isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      c.listen(authSessionControllerProvider, (_, _) {});
+      auth.add(signedInUser);
+      await pumpEventQueue();
+      await c.read(themeProvider.notifier).loadSaved();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('widget_daily_total'),
+        isNotNull,
+        reason: 'seed missing before reset',
+      );
+
+      await c.read(authSessionControllerProvider.notifier).signOut();
+      await pumpEventQueue();
+
+      await expectWidgetPrefsCleared('signOut');
+      expect(
+        prefs.getInt('theme_mode'),
+        isNull,
+        reason: 'theme_mode prefs key not removed by signOut',
+      );
     });
   });
 

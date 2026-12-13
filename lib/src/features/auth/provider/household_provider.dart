@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:io' show SocketException;
+
 import 'package:biyuya/src/core/network/network_timeout.dart';
 import 'package:biyuya/src/core/network/supabase_client_provider.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
+import 'package:logger/logger.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'household_provider.g.dart';
 
-@Riverpod(keepAlive: true)
+final _log = Logger(printer: PrettyPrinter(methodCount: 0));
+
+@Riverpod()
 class HouseholdName extends _$HouseholdName {
   @override
   Future<HouseholdData?> build() async {
@@ -32,7 +38,11 @@ class HouseholdName extends _$HouseholdName {
         name: data['name'] as String,
         inviteCode: data['invite_code'] as String?,
       );
-    } on Object catch (_) {
+    } on SocketException catch (e, s) {
+      _log.w('Household load failed: no connection', error: e, stackTrace: s);
+      return null;
+    } on TimeoutException catch (e, s) {
+      _log.w('Household load timed out', error: e, stackTrace: s);
       return null;
     }
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/navigation/domain/domain.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,19 +11,47 @@ class GoRouterNavigator implements NavigatorBase {
   final GoRouter _router;
 
   @override
+  void go(String location, {Object? extra}) =>
+      _router.go(location, extra: extra);
+
+  @override
   void goNamed(
     String name, {
     Map<String, String> pathParameters = const {},
     Map<String, dynamic> queryParameters = const {},
     Object? extra,
-    String? fragment,
   }) {
     _router.goNamed(
       name,
       pathParameters: pathParameters,
       queryParameters: queryParameters,
       extra: extra,
-      fragment: fragment,
     );
+  }
+
+  @override
+  void push(String location, {Object? extra}) =>
+      _router.push(location, extra: extra);
+
+  @override
+  void pushNamed(
+    String name, {
+    Map<String, String> pathParameters = const {},
+    Map<String, dynamic> queryParameters = const {},
+    Object? extra,
+  }) {
+    final pushResult = _router.pushNamed<String>(
+      name,
+      pathParameters: pathParameters,
+      queryParameters: queryParameters,
+      extra: extra,
+    );
+    unawaited(pushResult);
+  }
+
+  @override
+  void replace(String location, {Object? extra}) {
+    final replaceResult = _router.replace<Object?>(location, extra: extra);
+    unawaited(replaceResult);
   }
 }

@@ -11,7 +11,7 @@ Duration? _noRetry(int retryCount, Object error) => null;
 
 /// Única fuente de categorías del hogar. La comparten el reporte y el
 /// CategoryController: así `getCategories` no se llama dos veces.
-@Riverpod(keepAlive: true, retry: _noRetry)
+@Riverpod(retry: _noRetry)
 Future<List<Category>> categories(Ref ref) async {
   final householdId = ref
       .watch(authSessionControllerProvider)
@@ -25,6 +25,7 @@ Future<List<Category>> categories(Ref ref) async {
       .getCategories(householdId: householdId);
   return result.when<List<Category>>(
     (categories) => categories,
-    (failure) => throw Exception(failure.message),
+    // ignore: only_throw_errors — se tira el Failure tipado a propósito (regla de la skill)
+    (failure) => throw failure,
   );
 }

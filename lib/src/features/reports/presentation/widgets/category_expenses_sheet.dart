@@ -9,6 +9,15 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+// Pre-computed formatters — never allocate inside build().
+final _currencyFormat = NumberFormat.currency(
+  locale: 'es_AR',
+  symbol: r'$',
+  decimalDigits: 0,
+);
+
+final _dateFormat = DateFormat('dd/MM/yyyy');
+
 class CategoryExpensesSheet extends ConsumerWidget {
   const CategoryExpensesSheet({
     required this.breakdown,
@@ -67,12 +76,6 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currencyFormat = NumberFormat.currency(
-      locale: 'es_AR',
-      symbol: r'$',
-      decimalDigits: 0,
-    );
-    final dateFormat = DateFormat('dd/MM/yyyy');
     final total = filteredExpenses.fold<double>(0, (sum, e) => sum + e.amount);
 
     return DraggableScrollableSheet(
@@ -83,18 +86,18 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
       builder: (_, scrollController) => Column(
         children: [
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
+            margin: const EdgeInsetsDirectional.symmetric(vertical: 12),
             width: 40,
             height: 4,
             decoration: BoxDecoration(
               color: Theme.of(
                 context,
-              ).colorScheme.onSurfaceVariant.withAlpha(80),
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
             child: Row(
               children: [
                 Expanded(
@@ -104,7 +107,7 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  currencyFormat.format(total),
+                  _currencyFormat.format(total),
                   style: Theme.of(
                     context,
                   ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
@@ -123,8 +126,8 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
                       final expense = filteredExpenses[index];
                       return ListTile(
                         title: Text(expense.description ?? 'Sin descripción'),
-                        subtitle: Text(dateFormat.format(expense.date)),
-                        trailing: Text(currencyFormat.format(expense.amount)),
+                        subtitle: Text(_dateFormat.format(expense.date)),
+                        trailing: Text(_currencyFormat.format(expense.amount)),
                         onTap: () {
                           Navigator.of(context).pop();
                           unawaited(

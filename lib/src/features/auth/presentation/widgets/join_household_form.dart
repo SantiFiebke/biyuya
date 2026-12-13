@@ -13,10 +13,10 @@ class JoinHouseholdForm extends StatefulWidget {
   final bool isLoading;
 
   @override
-  State<JoinHouseholdForm> createState() => JoinHouseholdFormState();
+  State<JoinHouseholdForm> createState() => _JoinHouseholdFormState();
 }
 
-class JoinHouseholdFormState extends State<JoinHouseholdForm> {
+class _JoinHouseholdFormState extends State<JoinHouseholdForm> {
   final _formKey = GlobalKey<FormState>();
   final _codeController = TextEditingController();
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_links/app_links.dart';
 import 'package:biyuya/src/core/core.dart';
@@ -7,11 +8,17 @@ import 'package:biyuya/src/navigation/provider/router_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:biyuya/theme/theme_builder.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalMaterialLocalizations;
+    hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logger/logger.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Límite global de reintentos de Riverpod: 3 (el default es 10). Mantiene el
@@ -19,18 +26,60 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 Duration? _boundedRetry(int retryCount, Object error) =>
     ProviderContainer.defaultRetry(retryCount, error, maxRetries: 3);
 
+/// Bootstrap — composition root. Constructs platform-specific infrastructure
+/// so feature code sees only throwing placeholder providers.
+Future<SupabaseClient> bootstrapSupabase() => Supabase.initialize(
+  url: const String.fromEnvironment('SUPABASE_URL'),
+  publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
+).then((_) => Supabase.instance.client);
+
 Future<void> main() async {
+  // ---- 1. Error handlers BEFORE anything that can throw (skill rule 1-2) ----
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
+  FlutterError.onError = (details) {
+    try {
+      FlutterError.presentError(details);
+    } on Object catch (_) {
+      // Never let the error handler throw — do not "fix" this into recursion.
+    }
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    try {
+      if (kDebugMode) {
+        debugPrint('$error\n$stack');
+      }
+    } on Object catch (_) {
+      // Never let the error handler throw — anti-recursion guard (skill rule).
+    }
+    return true;
+  };
+
+  // ---- 2. Pre-read saved theme mode (H2) ----
+  final prefs = await SharedPreferences.getInstance();
+  final themeIndex = prefs.getInt('theme_mode');
+  var savedTheme = ThemeMode.light;
+  if (themeIndex != null && themeIndex < ThemeMode.values.length) {
+    savedTheme = ThemeMode.values[themeIndex];
+  }
+
   EnvironmentConfig.validate();
 
-  await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
-  );
+  // ---- 3. Bootstrap infra (M8) + seed theme + run ----
+  final supabaseClient = await bootstrapSupabase();
 
-  runApp(const ProviderScope(retry: _boundedRetry, child: MyApp()));
+  runApp(
+    ProviderScope(
+      retry: _boundedRetry,
+      overrides: [
+        supabaseClientProvider.overrideWithValue(supabaseClient),
+        themeProvider.overrideWithValue(savedTheme),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends ConsumerStatefulWidget {
@@ -46,19 +95,27 @@ class _MyAppState extends ConsumerState<MyApp> {
   Uri? _lastUri;
   DateTime? _lastUriAt;
 
+  late final TextTheme _textTheme;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_initDeepLinks());
-    // Load persisted theme preference (default: light)
+    // textTheme is a stable asset-backed computation; build once in initState.
+    _textTheme = createTextTheme(context, 'Inter', 'Roboto');
     unawaited(
-      Future.microtask(() => ref.read(themeProvider.notifier).loadSaved()),
+      _initDeepLinks().catchError((Object e) {
+        Logger().e('_initDeepLinks failed', error: e);
+      }),
     );
   }
 
   @override
   void dispose() {
-    unawaited(_linkSubscription?.cancel());
+    unawaited(
+      _linkSubscription?.cancel().catchError((Object e) {
+        Logger().d('Error cancelling link subscription', error: e);
+      }),
+    );
     super.dispose();
   }
 
@@ -71,8 +128,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       if (initialLink != null) {
         _handleDeepLink(initialLink);
       }
-    } on Object catch (_) {
-      // No initial link available
+    } on PlatformException catch (_) {
+      // No initial link available or platform channel error.
     }
 
     // Handle subsequent deep links (warm start)
@@ -120,9 +177,8 @@ class _MyAppState extends ConsumerState<MyApp> {
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider);
 
-    final textTheme = createTextTheme(context, 'Inter', 'Roboto');
-
-    final theme = MaterialTheme(textTheme);
+    // Cached in initState for performance (flutter-performance rule).
+    final theme = MaterialTheme(_textTheme);
 
     return MaterialApp.router(
       title: 'Biyuya - Cuentas claras',

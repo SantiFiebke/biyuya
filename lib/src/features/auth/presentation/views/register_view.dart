@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/config/legal_config.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
@@ -6,16 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-Future<void> _openLegalUrl(BuildContext context, String url) async {
-  try {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-  } on Exception {
-    if (context.mounted) {
-      context.showErrorSnackBar('No se pudo abrir el enlace');
-    }
-  }
-}
 
 class RegisterView extends ConsumerStatefulWidget {
   const RegisterView({super.key});
@@ -46,7 +38,9 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  // A void-returning seam. Do NOT promote this to Future<void> — that
+  // reopens the arrow-callback hole where the Future and its error hit the floor.
+  void _submit() {
     if (!_acceptedTerms) {
       return;
     }
@@ -54,15 +48,20 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
       return;
     }
 
-    await ref
-        .read(authFormControllerProvider.notifier)
-        .register(
-          name: _firstNameController.text.trim(),
-          lastName: _lastNameController.text.trim(),
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-          acceptedTerms: _acceptedTerms,
-        );
+    unawaited(
+      ref
+          .read(authFormControllerProvider.notifier)
+          .register(
+            name: _firstNameController.text.trim(),
+            lastName: _lastNameController.text.trim(),
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+            acceptedTerms: _acceptedTerms,
+          )
+          .catchError((Object e, StackTrace s) {
+            // swallowed errors handled by ref.listen riverpod listener
+          }),
+    );
   }
 
   @override
@@ -108,89 +107,32 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
                   ),
                   const SizedBox(height: 32),
 
-                  // Campo Nombre
-                  TextFormField(
+                  NameField(
                     controller: _firstNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                    textCapitalization: TextCapitalization.words,
-                    maxLength: FormValidators.nameMaxLength,
-                    enabled: !isLoading,
-                    validator: FormValidators.name,
+                    isLoading: isLoading,
                   ),
-                  const SizedBox(height: 16),
-
-                  // Campo Apellido
-                  TextFormField(
+                  LastNameField(
                     controller: _lastNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Apellido',
-                      prefixIcon: Icon(Icons.badge_outlined),
-                    ),
-                    textCapitalization: TextCapitalization.words,
-                    maxLength: FormValidators.nameMaxLength,
-                    enabled: !isLoading,
-                    validator: FormValidators.name,
+                    isLoading: isLoading,
                   ),
-                  const SizedBox(height: 16),
-
-                  // Campo Email
-                  TextFormField(
+                  EmailField(
                     controller: _emailController,
-                    decoration: const InputDecoration(
-                      labelText: 'Correo electrónico',
-                      prefixIcon: Icon(Icons.email_outlined),
-                    ),
-                    keyboardType: TextInputType.emailAddress,
-                    enabled: !isLoading,
-                    validator: FormValidators.email,
+                    isLoading: isLoading,
                   ),
-                  const SizedBox(height: 16),
-
-                  // Campo Contraseña
-                  TextFormField(
+                  PasswordField(
                     controller: _passwordController,
-                    decoration: InputDecoration(
-                      labelText: 'Contraseña',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: showPassword
-                            ? const Icon(Icons.visibility)
-                            : const Icon(Icons.visibility_off),
-                        onPressed: () => setState(() {
-                          showPassword = !showPassword;
-                        }),
-                      ),
-                    ),
-                    obscureText: !showPassword,
-                    enabled: !isLoading,
-                    validator: FormValidators.password,
+                    isLoading: isLoading,
+                    showPassword: showPassword,
+                    onToggleShow: () =>
+                        setState(() => showPassword = !showPassword),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Campo Confirmar Contraseña
-                  TextFormField(
+                  ConfirmPasswordField(
                     controller: _confirmPasswordController,
-                    decoration: InputDecoration(
-                      labelText: 'Confirmar Contraseña',
-                      prefixIcon: const Icon(Icons.lock_clock_outlined),
-                      suffixIcon: IconButton(
-                        icon: showPassword
-                            ? const Icon(Icons.visibility)
-                            : const Icon(Icons.visibility_off),
-                        onPressed: () => setState(() {
-                          showPassword = !showPassword;
-                        }),
-                      ),
-                    ),
-                    obscureText: !showPassword,
-                    enabled: !isLoading,
-                    validator: (v) => FormValidators.confirmPassword(
-                      v,
-                      _passwordController.text,
-                    ),
+                    passwordText: _passwordController.text,
+                    isLoading: isLoading,
+                    showPassword: showPassword,
+                    onToggleShow: () =>
+                        setState(() => showPassword = !showPassword),
                   ),
                   const SizedBox(height: 28),
 
@@ -200,6 +142,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
                     onChanged: isLoading
                         ? null
                         : (v) => setState(() => _acceptedTerms = v ?? false),
+                    onError: (msg) => context.showErrorSnackBar(msg),
                   ),
                   const SizedBox(height: 16),
 
@@ -224,17 +167,205 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
   }
 }
 
+/// TextFormField for first name.
+class NameField extends StatelessWidget {
+  const NameField({
+    required this.controller,
+    required this.isLoading,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Nombre',
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: FormValidators.nameMaxLength,
+          enabled: !isLoading,
+          validator: FormValidators.name,
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// TextFormField for last name.
+class LastNameField extends StatelessWidget {
+  const LastNameField({
+    required this.controller,
+    required this.isLoading,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Apellido',
+            prefixIcon: Icon(Icons.badge_outlined),
+          ),
+          textCapitalization: TextCapitalization.words,
+          maxLength: FormValidators.nameMaxLength,
+          enabled: !isLoading,
+          validator: FormValidators.name,
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// TextFormField for email address.
+class EmailField extends StatelessWidget {
+  const EmailField({
+    required this.controller,
+    required this.isLoading,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Correo electrónico',
+            prefixIcon: Icon(Icons.email_outlined),
+          ),
+          keyboardType: TextInputType.emailAddress,
+          enabled: !isLoading,
+          validator: FormValidators.email,
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// TextFormField for password with visibility toggle.
+class PasswordField extends StatelessWidget {
+  const PasswordField({
+    required this.controller,
+    required this.isLoading,
+    required this.showPassword,
+    required this.onToggleShow,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final bool isLoading;
+  final bool showPassword;
+  final VoidCallback onToggleShow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: 'Contraseña',
+            prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              icon: showPassword
+                  ? const Icon(Icons.visibility)
+                  : const Icon(Icons.visibility_off),
+              onPressed: onToggleShow,
+            ),
+          ),
+          obscureText: !showPassword,
+          enabled: !isLoading,
+          validator: FormValidators.password,
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// TextFormField for password confirmation with matching validation.
+class ConfirmPasswordField extends StatelessWidget {
+  const ConfirmPasswordField({
+    required this.controller,
+    required this.passwordText,
+    required this.isLoading,
+    required this.showPassword,
+    required this.onToggleShow,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final String passwordText;
+  final bool isLoading;
+  final bool showPassword;
+  final VoidCallback onToggleShow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: 'Confirmar Contraseña',
+            prefixIcon: const Icon(Icons.lock_clock_outlined),
+            suffixIcon: IconButton(
+              icon: showPassword
+                  ? const Icon(Icons.visibility)
+                  : const Icon(Icons.visibility_off),
+              onPressed: onToggleShow,
+            ),
+          ),
+          obscureText: !showPassword,
+          enabled: !isLoading,
+          validator: (v) => FormValidators.confirmPassword(v, passwordText),
+        ),
+        const SizedBox(height: 28),
+      ],
+    );
+  }
+}
+
 /// Consentimiento GDPR: checkbox sin pre-seleccionar con enlaces legales.
 /// Dumb widget — el estado vive en [RegisterView].
 class TermsConsentCheckbox extends StatelessWidget {
   const TermsConsentCheckbox({
     required this.value,
     required this.onChanged,
+    this.onError,
     super.key,
   });
 
   final bool value;
   final ValueChanged<bool?>? onChanged;
+
+  /// Called when opening a legal URL fails. If null, errors are logged only.
+  final void Function(String message)? onError;
 
   @override
   Widget build(BuildContext context) {
@@ -254,16 +385,38 @@ class TermsConsentCheckbox extends StatelessWidget {
         children: [
           const Text('Acepto los '),
           InkWell(
-            onTap: () => _openLegalUrl(context, LegalConfig.termsUrl),
+            onTap: () => _openLegalUrl(LegalConfig.termsUrl, onError: onError),
             child: Text('Términos y Condiciones', style: linkStyle),
           ),
           const Text(' y la '),
           InkWell(
-            onTap: () => _openLegalUrl(context, LegalConfig.privacyPolicyUrl),
+            onTap: () =>
+                _openLegalUrl(LegalConfig.privacyPolicyUrl, onError: onError),
             child: Text('Política de Privacidad', style: linkStyle),
           ),
         ],
       ),
     );
+  }
+}
+
+// A void-returning seam. The original top-level async function was called via
+// arrow callbacks (onTap) which silently dropped the Future. We now use
+// unawaited + catchError so no error goes silent.
+void _openLegalUrl(String url, {void Function(String message)? onError}) {
+  unawaited(
+    _launchExternal(url).catchError((Object e, StackTrace _) {
+      if (onError != null) {
+        onError('No se pudo abrir el enlace');
+      }
+    }),
+  );
+}
+
+Future<void> _launchExternal(String url) async {
+  try {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  } on Exception {
+    rethrow;
   }
 }

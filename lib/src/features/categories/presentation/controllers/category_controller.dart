@@ -11,7 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'category_controller.g.dart';
 
-@Riverpod(keepAlive: true)
+@Riverpod()
 class CategoryController extends _$CategoryController with RequestGuard {
   @override
   AsyncValue<List<Category>> build() {
@@ -108,11 +108,12 @@ class CategoryController extends _$CategoryController with RequestGuard {
     return result.when(
       (updated) {
         ref.invalidate(categoriesProvider);
-        final index = previous.indexWhere((c) => c.id == id);
+        final next = List.of(previous);
+        final index = next.indexWhere((c) => c.id == id);
         if (index != -1) {
-          previous[index] = updated;
-          state = AsyncData(List.from(previous));
+          next[index] = updated;
         }
+        state = AsyncData(next);
         return true;
       },
       (failure) {

@@ -38,7 +38,7 @@ class FakePendingExpenseStore extends PendingExpenseStore {
 }
 
 /// Fake repo with a pluggable [onCreate] handler and call log.
-class FakeExpenseRepository extends ExpenseRepositoryBase {
+class FakeExpenseRepository implements ExpenseRepositoryBase {
   final List<String?> createdClientIds = [];
 
   Result<Expense, ExpenseFailure> defaultResult = const Error(
@@ -89,6 +89,22 @@ class FakeExpenseRepository extends ExpenseRepositoryBase {
   @override
   Future<Result<void, ExpenseFailure>> deleteExpense({required int id}) async =>
       const Success(null);
+
+  @override
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({
+    required int id,
+  }) async => const Error(ExpenseFailure('not implemented'));
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpensesPage({
+    required int householdId,
+    required int limit,
+    required int offset,
+    int? categoryId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? userUuid,
+  }) async => const Error(ExpenseFailure('not implemented'));
 }
 
 Expense makePending({

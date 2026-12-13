@@ -100,7 +100,7 @@ class ExpenseListState extends Equatable {
 /// y antepone los gastos pendientes del outbox, para que lo capturado offline
 /// se vea aunque todavía no esté en el servidor. [loadMore] anexa la página
 /// siguiente hasta que `hasMore` queda en false.
-@Riverpod(keepAlive: true)
+@Riverpod()
 class ExpenseListController extends _$ExpenseListController with RequestGuard {
   /// Filas por página (server-side).
   static const pageSize = 30;

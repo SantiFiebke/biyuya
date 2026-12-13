@@ -1,9 +1,11 @@
+import 'package:biyuya/src/core/domain/failure.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
-class ExpenseFailure extends Equatable {
+class ExpenseFailure extends Equatable implements Failure {
   const ExpenseFailure(this.message);
+  @override
   final String message;
 
   @override
@@ -13,7 +15,7 @@ class ExpenseFailure extends Equatable {
   String toString() => message;
 }
 
-abstract class ExpenseRepositoryBase {
+abstract interface class ExpenseRepositoryBase {
   /// Obtiene todos los gastos del household del usuario
   Future<Result<List<Expense>, ExpenseFailure>> getExpenses({
     required int householdId,
@@ -28,10 +30,6 @@ abstract class ExpenseRepositoryBase {
 
   /// Obtiene una página de gastos del household (server-side pagination),
   /// ordenada por fecha descendente, con filtros opcionales.
-  ///
-  /// Implementación por defecto: devuelve error. Los repositorios concretos
-  /// la sobreescriben; el cuerpo evita romper las subclases de solo lectura
-  /// (fakes) al crecer el contrato.
   Future<Result<List<Expense>, ExpenseFailure>> getExpensesPage({
     required int householdId,
     required int limit,
@@ -40,7 +38,7 @@ abstract class ExpenseRepositoryBase {
     DateTime? startDate,
     DateTime? endDate,
     String? userUuid,
-  }) async => const Error(ExpenseFailure('getExpensesPage no implementado'));
+  });
 
   /// Crea un nuevo gasto
   Future<Result<Expense, ExpenseFailure>> createExpense({
@@ -64,4 +62,7 @@ abstract class ExpenseRepositoryBase {
 
   /// Elimina un gasto
   Future<Result<void, ExpenseFailure>> deleteExpense({required int id});
+
+  /// Obtiene un gasto por su ID (para vistas de detalle individuales).
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({required int id});
 }

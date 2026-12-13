@@ -1,9 +1,11 @@
+import 'package:biyuya/src/core/domain/failure.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
-class CategoryFailure extends Equatable {
+class CategoryFailure extends Equatable implements Failure {
   const CategoryFailure(this.message);
+  @override
   final String message;
 
   @override
@@ -13,7 +15,7 @@ class CategoryFailure extends Equatable {
   String toString() => message;
 }
 
-abstract class CategoryRepositoryBase {
+abstract interface class CategoryRepositoryBase {
   /// Obtiene todas las categorías del household del usuario
   Future<Result<List<Category>, CategoryFailure>> getCategories({
     required int householdId,

@@ -10,11 +10,12 @@ import 'package:biyuya/src/features/categories/provider/category_repository_prov
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multiple_result/multiple_result.dart';
+// ignore_for_file: cascade_invocations — listen + read on same container needed for async gap.
 
 import '../../../helpers/test_helpers.dart';
 
 /// Counts `getCategories` calls so tests can prove the provider is shared.
-class _FakeCategoryRepository extends CategoryRepositoryBase {
+class _FakeCategoryRepository implements CategoryRepositoryBase {
   _FakeCategoryRepository(this.result);
 
   final Result<List<Category>, CategoryFailure> Function() result;
@@ -122,9 +123,11 @@ void main() {
       final container = containerWith(repo: repo);
       addTearDown(container.dispose);
 
+      // expectLater with a Future matcher works when used on .future (not
+      // AsyncValue — that's what Riverpod v3 generates).
       await expectLater(
         container.read(categoriesProvider.future),
-        throwsA(isA<Exception>()),
+        throwsA(isA<CategoryFailure>()),
       );
       expect(repo.calls, 1);
     });
@@ -172,13 +175,7 @@ void main() {
         container
             .read(categoriesProvider.future)
             .timeout(const Duration(seconds: 2)),
-        throwsA(
-          isA<Exception>().having(
-            (e) => e.toString(),
-            'message',
-            contains('db exploded'),
-          ),
-        ),
+        throwsA(isA<CategoryFailure>()),
       );
       expect(
         repo.calls,
@@ -196,8 +193,11 @@ void main() {
         final container = bareContainer(repo);
         addTearDown(container.dispose);
 
+        // Keep categoryControllerProvider alive through the async gap.
+        container.listen(categoryControllerProvider, (_, _) {});
         container.read(categoryControllerProvider);
-        await waitForLoad();
+        // Give the microtask + repository await chain time to settle.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
 
         final state = container.read(categoryControllerProvider);
         expect(state.hasError, isTrue);

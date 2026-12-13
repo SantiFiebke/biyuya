@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
@@ -11,90 +13,121 @@ Future<int?> showCreateCategorySheet(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final nameController = TextEditingController();
-  String? selectedColor;
   int? newCategoryId;
-
-  final formKey = GlobalKey<FormState>();
 
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setSheetState) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16,
-          right: 16,
-          top: 16,
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Nueva categoría',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
-                  border: OutlineInputBorder(),
-                ),
-                autofocus: true,
-                maxLength: FormValidators.categoryNameMaxLength,
-                validator: FormValidators.categoryName,
-              ),
-              const SizedBox(height: 16),
-              ColorPickerRow(
-                colors: presetCategoryColors
-                    .map(parseCategoryColor)
-                    .whereType<Color>()
-                    .toList(),
-                selectedColor: parseCategoryColor(selectedColor),
-                onSelected: (color) {
-                  final hex = presetCategoryColors.firstWhere(
-                    (h) => parseCategoryColor(h) == color,
-                  );
-                  setSheetState(() => selectedColor = hex);
-                },
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) {
-                    return;
-                  }
-
-                  final success = await ref
-                      .read(categoryControllerProvider.notifier)
-                      .createCategory(
-                        name: nameController.text.trim(),
-                        color: selectedColor,
-                      );
-
-                  if (success && context.mounted) {
-                    Navigator.pop(context);
-                    final categories =
-                        ref.read(categoryControllerProvider).value ?? [];
-                    if (categories.isNotEmpty) {
-                      newCategoryId = categories.last.id;
-                    }
-                  }
-                },
-                child: const Text('Crear'),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
-    ),
+    builder: (context) =>
+        _CreateCategorySheet(ref: ref, onCreateId: (id) => newCategoryId = id),
   );
 
   return newCategoryId;
+}
+
+class _CreateCategorySheet extends StatefulWidget {
+  const _CreateCategorySheet({required this.ref, required this.onCreateId});
+
+  final WidgetRef ref;
+  final void Function(int id) onCreateId;
+
+  @override
+  State<_CreateCategorySheet> createState() => _CreateCategorySheetState();
+}
+
+class _CreateCategorySheetState extends State<_CreateCategorySheet> {
+  final _nameController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  String? _selectedColor;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _onSelectedColor(Color color) {
+    final hex = presetCategoryColors.firstWhere(
+      (h) => parseCategoryColor(h) == color,
+    );
+    setState(() => _selectedColor = hex);
+  }
+
+  Future<void> _onCreate() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final success = await widget.ref
+        .read(categoryControllerProvider.notifier)
+        .createCategory(
+          name: _nameController.text.trim(),
+          color: _selectedColor,
+        );
+
+    if (!success || !mounted) {
+      return;
+    }
+
+    Navigator.of(context).pop();
+    final categories = widget.ref.read(categoryControllerProvider).value ?? [];
+    if (categories.isNotEmpty) {
+      widget.onCreateId(categories.last.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        16,
+        16,
+        16,
+        MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Nueva categoría',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _nameController,
+              decoration: const InputDecoration(
+                labelText: 'Nombre',
+                border: OutlineInputBorder(),
+              ),
+              autofocus: true,
+              maxLength: FormValidators.categoryNameMaxLength,
+              validator: FormValidators.categoryName,
+            ),
+            const SizedBox(height: 16),
+            ColorPickerRow(
+              colors: presetCategoryColors
+                  .map(parseCategoryColor)
+                  .whereType<Color>()
+                  .toList(),
+              selectedColor: parseCategoryColor(_selectedColor),
+              onSelected: _onSelectedColor,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => unawaited(
+                _onCreate().catchError((Object e) {
+                  // Creation failure surfaced by the notifier.
+                }),
+              ),
+              child: const Text('Crear'),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
 }

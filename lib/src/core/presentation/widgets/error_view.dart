@@ -27,6 +27,8 @@ class ErrorView extends StatelessWidget {
             Image.asset(
               'images/confused_error_image_no_background.png',
               height: 180,
+              cacheWidth: (180 * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
             ),
             const SizedBox(height: 16),
             Text(

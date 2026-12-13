@@ -5,7 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'household_members_provider.g.dart';
 
-@Riverpod(keepAlive: true)
+@riverpod
 Future<List<UserProfile>> householdMembers(Ref ref) async {
   final householdId = ref
       .watch(authSessionControllerProvider)
@@ -21,7 +21,7 @@ Future<List<UserProfile>> householdMembers(Ref ref) async {
 
   final members = result.when(
     (members) => members,
-    (failure) => throw Exception(failure.message),
+    (failure) => throw StateError(failure.toString()),
   );
   return members;
 }

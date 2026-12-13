@@ -27,7 +27,7 @@ class SavingsReportState extends Equatable {
   List<Object?> get props => [report, year, month];
 }
 
-@Riverpod(keepAlive: true)
+@riverpod
 class SavingsReportController extends _$SavingsReportController
     with RequestGuard {
   @override
@@ -59,7 +59,7 @@ class SavingsReportController extends _$SavingsReportController
     }
 
     // Retiene el reporte anterior durante la recarga (sin salto de layout).
-    // ignore: invalid_use_of_internal_member
+    // ignore: invalid_use_of_internal_member — retener valor previo en AsyncLoading
     state = const AsyncLoading<SavingsReportState>().copyWithPrevious(state);
     final result = await runLatest(
       () => ref

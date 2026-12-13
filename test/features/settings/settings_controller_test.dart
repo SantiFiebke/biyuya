@@ -64,7 +64,7 @@ void main() {
         monthProjectionEnabled: true,
       );
 
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = container.read(settingsControllerProvider);
@@ -77,7 +77,7 @@ void main() {
     test('getSettings failure keeps defaults, no error state', () async {
       repo.failGet = true;
 
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = container.read(settingsControllerProvider);
@@ -93,7 +93,7 @@ void main() {
 
   group('SettingsController.setDebtSettlementEnabled', () {
     test('success saves false and state disabled', () async {
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(settingsControllerProvider.notifier);
@@ -107,7 +107,7 @@ void main() {
     });
 
     test('save failure reverts state to previous value', () async {
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       repo.failSave = true;
@@ -124,7 +124,7 @@ void main() {
     test('success saves true when re-enabling from disabled', () async {
       repo.getResult = const UserSettings();
 
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(settingsControllerProvider.notifier);
@@ -142,7 +142,7 @@ void main() {
     test('setMonthProjectionEnabled(true) updates state and saves', () async {
       repo.getResult = const UserSettings();
 
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(settingsControllerProvider.notifier);
@@ -163,7 +163,7 @@ void main() {
     test('save failure rolls state back to previous value', () async {
       repo.getResult = const UserSettings();
 
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       repo.failSave = true;
@@ -181,7 +181,7 @@ void main() {
     });
 
     test('markMonthProjectionExplainerSeen sets the seen flag', () async {
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(settingsControllerProvider.notifier);
@@ -206,7 +206,7 @@ void main() {
     });
 
     test('markDebtSettlementExplainerSeen sets the seen flag', () async {
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(settingsControllerProvider.notifier);
@@ -223,7 +223,7 @@ void main() {
     });
 
     test('save failure keeps explainer seen flag off', () async {
-      container.read(settingsControllerProvider);
+      container.listen(settingsControllerProvider, (_, _) {});
       await waitForLoad();
 
       repo.failSave = true;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/dialogs/info_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
@@ -59,7 +61,7 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
   late final TextEditingController _budgetController;
   String? _selectedColor;
   IconData? _selectedIcon;
-  late bool _isExpense;
+  bool _isExpense = false;
 
   bool get _saving => ref.watch(categoryControllerProvider).isLoading;
 
@@ -70,17 +72,19 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
     super.initState();
     final cat = widget.category;
     _nameController = TextEditingController(text: cat?.name ?? '');
+    final catBudgetAmount = cat?.budgetAmount;
     _budgetController = TextEditingController(
-      text: cat?.budgetAmount == null
-          ? ''
-          : FormValidators.formatAmountInput(cat!.budgetAmount!),
+      text: catBudgetAmount != null && catBudgetAmount > 0
+          ? FormValidators.formatAmountInput(catBudgetAmount)
+          : '',
     );
     _isExpense = cat?.isExpense ?? true;
     _selectedColor = cat?.color;
-    _selectedIcon = cat?.icon != null
+    final catIcon = cat?.icon;
+    _selectedIcon = catIcon != null
         ? _presetIcons.firstWhere(
-            (e) => e.codePoint.toString() == cat!.icon,
-            orElse: () => iconFromCodePoint(cat!.icon),
+            (e) => e.codePoint.toString() == catIcon,
+            orElse: () => iconFromCodePoint(catIcon),
           )
         : null;
   }
@@ -128,6 +132,10 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
     }
   }
 
+  void _onExpenseChanged(bool value) => setState(() => _isExpense = value);
+
+  void _onIconSelected(IconData? icon) => setState(() => _selectedIcon = icon);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -141,66 +149,14 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
-                  prefixIcon: Icon(Icons.label_outline),
-                ),
-                textCapitalization: TextCapitalization.words,
-                enabled: !_saving,
-                maxLength: FormValidators.categoryNameMaxLength,
-                validator: FormValidators.categoryName,
-              ),
+              _NameField(_nameController, !_saving),
               const SizedBox(height: 24),
-              TextFormField(
-                controller: _budgetController,
-                decoration: const InputDecoration(
-                  labelText: 'Límite mensual (ARS)',
-                  prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [CurrencyTextInputFormatter()],
-                enabled: !_saving,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return null;
-                  }
-                  final parsed = FormValidators.parseAmount(value);
-                  if (parsed == null) {
-                    return 'Ingresá un monto válido';
-                  }
-                  if (parsed <= 0) {
-                    return 'El monto debe ser mayor a 0';
-                  }
-                  return null;
-                },
-              ),
+              _BudgetField(_budgetController, !_saving),
               const SizedBox(height: 24),
-              SwitchListTile(
-                secondary: const Icon(Icons.receipt_long_outlined),
-                title: Row(
-                  children: [
-                    const Expanded(child: Text('Cuenta como gasto')),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.info_outline),
-                      onPressed: () => showInfoDialog(
-                        context: context,
-                        title: '¿Qué significa "Cuenta como gasto"?',
-                        content:
-                            'Si lo desactivás, los gastos de esta categoría no se suman a los totales ni a los reportes (por ejemplo, Ahorro). Seguís viendo los movimientos en la lista de gastos.',
-                      ),
-                    ),
-                  ],
-                ),
-                subtitle: const Text('Se suma a los totales y reportes'),
-                value: _isExpense,
-                onChanged: (value) => setState(() => _isExpense = value),
-              ),
+              _ExpenseSwitch(_isExpense, _onExpenseChanged),
               const SizedBox(height: 24),
+              // Color section: kept inline — ColorPickerRow.onSelected
+              // closes over setState + _selectedColor from this state.
               Text('Color', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 12),
               ColorPickerRow(
@@ -222,26 +178,22 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
                 },
               ),
               const SizedBox(height: 24),
+              // Icon section: kept inline — IconPickerGrid.onIconSelected
+              // closes over setState + _selectedIcon from this state.
+              Text('Ícono', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 12),
               IconPickerGrid(
                 selectedIcon: _selectedIcon,
-                onIconSelected: (icon) => setState(() => _selectedIcon = icon),
+                onIconSelected: _onIconSelected,
               ),
               const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(isEditing ? 'Guardar' : 'Crear'),
+              _SubmitButton(
+                saving: _saving,
+                isEditing: isEditing,
+                onSubmit: _submit,
               ),
               const SizedBox(height: 12),
-              TextButton(
-                onPressed: _saving ? null : () => context.pop(),
-                child: const Text('Cancelar'),
-              ),
+              _CancelButton(saving: _saving),
             ],
           ),
         ),
@@ -249,6 +201,155 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Extracted form field widgets — no I/O, pure build
+// ---------------------------------------------------------------------------
+
+class _NameField extends StatelessWidget {
+  const _NameField(this.controller, this.enabled);
+
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: const InputDecoration(
+        labelText: 'Nombre',
+        prefixIcon: Icon(Icons.label_outline),
+      ),
+      textCapitalization: TextCapitalization.words,
+      enabled: enabled,
+      maxLength: FormValidators.categoryNameMaxLength,
+      validator: FormValidators.categoryName,
+    );
+  }
+}
+
+class _BudgetField extends StatelessWidget {
+  const _BudgetField(this.controller, this.enabled);
+
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: const InputDecoration(
+        labelText: 'Límite mensual (ARS)',
+        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+      ),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [CurrencyTextInputFormatter()],
+      enabled: enabled,
+      validator: (value) {
+        if (value == null || value.trim().isEmpty) {
+          return null;
+        }
+        final parsed = FormValidators.parseAmount(value);
+        if (parsed == null) {
+          return 'Ingresá un monto válido';
+        }
+        if (parsed <= 0) {
+          return 'El monto debe ser mayor a 0';
+        }
+        return null;
+      },
+    );
+  }
+}
+
+class _ExpenseSwitch extends StatelessWidget {
+  const _ExpenseSwitch(this.value, this.onChanged);
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      secondary: const Icon(Icons.receipt_long_outlined),
+      title: Row(
+        children: [
+          const Expanded(child: Text('Cuenta como gasto')),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showInfoDialog(
+              context: context,
+              title: '¿Qué significa "Cuenta como gasto"?',
+              content:
+                  'Si lo desactivás, los gastos de esta categoría no se suman a los totales ni a los reportes (por ejemplo, Ahorro). Seguís viendo los movimientos en la lista de gastos.',
+            ),
+          ),
+        ],
+      ),
+      subtitle: const Text('Se suma a los totales y reportes'),
+      value: value,
+      onChanged: onChanged,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Action buttons
+// ---------------------------------------------------------------------------
+
+class _SubmitButton extends StatelessWidget {
+  const _SubmitButton({
+    required this.saving,
+    required this.isEditing,
+    required this.onSubmit,
+  });
+
+  final bool saving;
+  final bool isEditing;
+  final Future<void> Function() onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    return ElevatedButton(
+      onPressed: saving
+          ? null
+          : () {
+              final future = onSubmit();
+              unawaited(
+                future.catchError((Object e, StackTrace st) {
+                  debugPrint('Category submit error: $e\n$st');
+                }),
+              );
+            },
+      child: saving
+          ? const SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(isEditing ? 'Guardar' : 'Crear'),
+    );
+  }
+}
+
+class _CancelButton extends StatelessWidget {
+  const _CancelButton({required this.saving});
+
+  final bool saving;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: saving ? null : () => context.pop(),
+      child: const Text('Cancelar'),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Icon picker (external component)
+// ---------------------------------------------------------------------------
 
 class IconPickerGrid extends StatefulWidget {
   const IconPickerGrid({
@@ -286,8 +387,6 @@ class _IconPickerGridState extends State<IconPickerGrid> {
     super.dispose();
   }
 
-  // Icono guardado fuera del set curado (hogares viejos) se agrega al final
-  // para que siga viéndose seleccionado.
   List<IconData> get _icons => <IconData>[
     ..._presetIcons,
     if (widget.selectedIcon != null &&
@@ -303,8 +402,6 @@ class _IconPickerGridState extends State<IconPickerGrid> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Ícono', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
             final tile = (constraints.maxWidth - 3 * _spacing) / 4;
@@ -385,26 +482,32 @@ class _IconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primaryContainer
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: 'ícono',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          border: isSelected
-              ? Border.all(
-                  color: Theme.of(context).colorScheme.primary,
-                  width: 2,
-                )
-              : null,
-        ),
-        child: Icon(
-          icon,
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).colorScheme.onSurfaceVariant,
+          child: Container(
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? colorScheme.primaryContainer
+                  : colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              border: isSelected
+                  ? Border.all(color: colorScheme.primary, width: 2)
+                  : null,
+            ),
+            child: Icon(
+              icon,
+              color: isSelected
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );

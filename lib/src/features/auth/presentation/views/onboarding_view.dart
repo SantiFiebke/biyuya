@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/onboarding_controller.dart';
 import 'package:biyuya/src/features/auth/presentation/widgets/create_household_form.dart';
@@ -17,16 +20,29 @@ class OnboardingView extends ConsumerStatefulWidget {
 class _OnboardingViewState extends ConsumerState<OnboardingView> {
   int _selectedIndex = 0; // 0 = crear, 1 = unirme
 
-  Future<void> _createHousehold(String name) async {
-    await ref
-        .read(onboardingControllerProvider.notifier)
-        .createNewHousehold(name);
+  // A void-returning seam. Do NOT promote this to Future<void> — that
+  // reopens the arrow-callback hole when assigned to a ValueChanged slot.
+  void _createHousehold(String name) {
+    unawaited(
+      ref
+          .read(onboardingControllerProvider.notifier)
+          .createNewHousehold(name)
+          .catchError((Object e, StackTrace s) {
+            // handled by ref.listen riverpod listener
+          }),
+    );
   }
 
-  Future<void> _joinHousehold(String inviteCode) async {
-    await ref
-        .read(onboardingControllerProvider.notifier)
-        .joinExistingHousehold(inviteCode);
+  // Same void-seam pattern for the join path.
+  void _joinHousehold(String inviteCode) {
+    unawaited(
+      ref
+          .read(onboardingControllerProvider.notifier)
+          .joinExistingHousehold(inviteCode)
+          .catchError((Object e, StackTrace s) {
+            // handled by ref.listen riverpod listener
+          }),
+    );
   }
 
   Future<void> _showLogoutDialog(BuildContext context) async {
@@ -43,7 +59,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
 
     try {
       await ref.read(authSessionControllerProvider.notifier).signOut();
-    } on Exception catch (e) {
+    } on AuthFailure catch (e) {
       if (context.mounted) {
         context.showErrorSnackBar(e.toString());
       }

@@ -433,6 +433,7 @@ void main() {
           child: ReportContent(
             report: _testReport,
             insights: const [insight],
+            sortedBreakdowns: const [],
             onCategoryTap: (_) {},
             onInsightTap: (value) => tapped = value,
           ),

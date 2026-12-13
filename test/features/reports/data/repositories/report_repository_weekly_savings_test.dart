@@ -11,7 +11,7 @@ import '../../../../helpers/test_helpers.dart';
 
 /// Serves all expenses from [allExpenses] for `getExpenses` and from a
 /// `'year-month'` map for `getExpensesByMonth`.
-class _FakeExpenseRepository extends ExpenseRepositoryBase {
+class _FakeExpenseRepository implements ExpenseRepositoryBase {
   List<Expense> allExpenses = const [];
   final Map<String, List<Expense>> expensesByMonth = <String, List<Expense>>{};
 
@@ -50,6 +50,21 @@ class _FakeExpenseRepository extends ExpenseRepositoryBase {
   @override
   Future<Result<void, ExpenseFailure>> deleteExpense({required int id}) async =>
       throw UnimplementedError();
+
+  @override
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({required int id}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpensesPage({
+    required int householdId,
+    required int limit,
+    required int offset,
+    int? categoryId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? userUuid,
+  }) async => throw UnimplementedError();
 }
 
 void main() {
@@ -61,7 +76,7 @@ void main() {
 
   setUp(() {
     expenseRepo = _FakeExpenseRepository();
-    repository = ReportRepositoryImpl(expenseRepo);
+    repository = ReportRepositoryImpl(expenseRepo, const CategoryCache());
     categories = [makeCategory(name: 'Comida')];
   });
 
@@ -140,11 +155,7 @@ void main() {
       // average 200, goal 600.
       expenseRepo.expensesByMonth['2026-9'] = [
         makeExpense(amount: 300, date: DateTime(2026, 9, 5)),
-        makeExpense(
-          id: 2,
-          categoryId: 2,
-          date: DateTime(2026, 9, 6),
-        ),
+        makeExpense(id: 2, categoryId: 2, date: DateTime(2026, 9, 6)),
       ];
       expenseRepo.expensesByMonth['2026-8'] = [
         makeExpense(id: 3, amount: 200, date: DateTime(2026, 8, 5)),

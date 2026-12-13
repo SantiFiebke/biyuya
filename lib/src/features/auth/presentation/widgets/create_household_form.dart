@@ -12,10 +12,10 @@ class CreateHouseholdForm extends StatefulWidget {
   final bool isLoading;
 
   @override
-  State<CreateHouseholdForm> createState() => CreateHouseholdFormState();
+  State<CreateHouseholdForm> createState() => _CreateHouseholdFormState();
 }
 
-class CreateHouseholdFormState extends State<CreateHouseholdForm> {
+class _CreateHouseholdFormState extends State<CreateHouseholdForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 

@@ -20,7 +20,7 @@ import 'package:uuid/uuid.dart';
 
 part 'expense_controller.g.dart';
 
-@Riverpod(keepAlive: true)
+@riverpod
 class ExpenseController extends _$ExpenseController with RequestGuard {
   bool _isSubmitting = false;
 
@@ -313,12 +313,12 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
 
     return await result.when(
       (updated) {
-        final index = previous.indexWhere((e) => e.id == id);
+        final next = List.of(previous);
+        final index = next.indexWhere((e) => e.id == id);
         if (index != -1) {
-          previous[index] = updated;
+          next[index] = updated;
         }
-        final updatedList = List<Expense>.from(previous);
-        _emitExpenses(updatedList);
+        _emitExpenses(next);
         _invalidateDerived();
         return true;
       },

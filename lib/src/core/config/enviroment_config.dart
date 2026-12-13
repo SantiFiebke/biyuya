@@ -7,7 +7,7 @@ class EnvironmentConfig {
 
   static void validate() {
     if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
-      throw Exception('Faltan variables de entorno esenciales.');
+      throw StateError('Faltan variables de entorno esenciales.');
     }
   }
 }

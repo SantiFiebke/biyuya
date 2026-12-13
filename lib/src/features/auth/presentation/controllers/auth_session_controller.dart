@@ -88,11 +88,15 @@ class AuthSessionController extends _$AuthSessionController {
   Future<void> signOut() async {
     final repository = ref.read(authRepositoryProvider);
     final result = await repository.signOut();
-    await result.when((success) async {
-      unawaited(_profileSubscription?.cancel());
-      _profileSubscription = null;
-      await _resetSessionState();
-    }, (failure) async => throw Exception(failure.message));
+    await result.when(
+      (success) async {
+        unawaited(_profileSubscription?.cancel());
+        _profileSubscription = null;
+        await _resetSessionState();
+      },
+      // ignore: only_throw_errors — se tira el Failure tipado a propósito (regla de la skill)
+      (failure) async => throw failure,
+    );
   }
 
   Future<Result<void, AuthFailure>> leaveHousehold() async {

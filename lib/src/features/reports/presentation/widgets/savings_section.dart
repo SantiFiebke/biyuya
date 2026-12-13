@@ -4,10 +4,15 @@ import 'package:biyuya/theme/theme.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Formato de fecha corto compartido (dd/MM).
+const _kDatePattern = 'dd/MM';
+
 /// Sección "Ahorro del mes". Dumb widget: recibe el reporte ya calculado,
 /// sin providers ni lógica de negocio.
 class SavingsSection extends StatelessWidget {
   const SavingsSection({required this.report, super.key});
+
+  static final _df = DateFormat(_kDatePattern);
 
   final SavingsReport report;
 
@@ -22,7 +27,6 @@ class SavingsSection extends StatelessWidget {
     final pctLabel = goal > 0
         ? '${report.progressPct.toStringAsFixed(0)}%'
         : '0%';
-    final dateFormat = DateFormat('dd/MM');
 
     return Card(
       child: Padding(
@@ -106,7 +110,7 @@ class SavingsSection extends StatelessWidget {
                       SizedBox(
                         width: 44,
                         child: Text(
-                          dateFormat.format(entry.date),
+                          _df.format(entry.date),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: muted,
                           ),

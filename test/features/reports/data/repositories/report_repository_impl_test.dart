@@ -1,3 +1,4 @@
+import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
@@ -10,7 +11,7 @@ import '../../../../helpers/test_helpers.dart';
 
 /// Records every `getExpensesByMonth` call and serves expenses from a
 /// `'year-month'` map; when [failure] is set every month fetch fails.
-class _FakeExpenseRepository extends ExpenseRepositoryBase {
+class _FakeExpenseRepository implements ExpenseRepositoryBase {
   final List<({int householdId, int year, int month})> monthCalls = [];
   final Map<String, List<Expense>> expensesByMonth = <String, List<Expense>>{};
   ExpenseFailure? failure;
@@ -57,6 +58,21 @@ class _FakeExpenseRepository extends ExpenseRepositoryBase {
   @override
   Future<Result<void, ExpenseFailure>> deleteExpense({required int id}) async =>
       throw UnimplementedError();
+
+  @override
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({required int id}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpensesPage({
+    required int householdId,
+    required int limit,
+    required int offset,
+    int? categoryId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? userUuid,
+  }) async => throw UnimplementedError();
 }
 
 void main() {
@@ -66,7 +82,7 @@ void main() {
 
   setUp(() {
     expenseRepo = _FakeExpenseRepository();
-    repository = ReportRepositoryImpl(expenseRepo);
+    repository = ReportRepositoryImpl(expenseRepo, const CategoryCache());
 
     // September 2026 (current month under test).
     expenseRepo.expensesByMonth['2026-9'] = [

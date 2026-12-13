@@ -64,7 +64,7 @@ void main() {
     });
 
     test('build auto-loads weekly report via microtask', () async {
-      container.read(weeklyReportControllerProvider);
+      container.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = container.read(weeklyReportControllerProvider);
@@ -82,14 +82,14 @@ void main() {
         ),
       ).thenAnswer((_) async => const Error(ReportFailure('db error')));
 
-      container.read(weeklyReportControllerProvider);
+      container.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       expect(container.read(weeklyReportControllerProvider).hasError, isTrue);
     });
 
     test('previousWeek subtracts 7 days and reloads', () async {
-      container.read(weeklyReportControllerProvider);
+      container.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(weeklyReportControllerProvider.notifier);
@@ -106,7 +106,7 @@ void main() {
     });
 
     test('nextWeek adds 7 days when not at current week', () async {
-      container.read(weeklyReportControllerProvider);
+      container.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(weeklyReportControllerProvider.notifier);
@@ -124,7 +124,7 @@ void main() {
     });
 
     test('nextWeek does not go beyond current week', () async {
-      container.read(weeklyReportControllerProvider);
+      container.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final notifier = container.read(weeklyReportControllerProvider.notifier);
@@ -136,36 +136,46 @@ void main() {
       );
     });
 
-    test('canGoNext is false at current week and true after previousWeek', () async {
-      container.read(weeklyReportControllerProvider);
-      await waitForLoad();
+    test(
+      'canGoNext is false at current week and true after previousWeek',
+      () async {
+        container.read(weeklyReportControllerProvider);
+        await waitForLoad();
 
-      final notifier = container.read(weeklyReportControllerProvider.notifier);
-      expect(notifier.canGoNext, isFalse);
+        final notifier = container.read(
+          weeklyReportControllerProvider.notifier,
+        );
+        expect(notifier.canGoNext, isFalse);
 
-      await notifier.previousWeek();
-      expect(notifier.canGoNext, isTrue);
-    });
+        await notifier.previousWeek();
+        expect(notifier.canGoNext, isTrue);
+      },
+    );
 
-    test('refresh reloads the selected week without resetting to now()', () async {
-      container.read(weeklyReportControllerProvider);
-      await waitForLoad();
+    test(
+      'refresh reloads the selected week without resetting to now()',
+      () async {
+        container.read(weeklyReportControllerProvider);
+        await waitForLoad();
 
-      final notifier = container.read(weeklyReportControllerProvider.notifier);
-      await notifier.previousWeek();
-      final selected = container
-          .read(weeklyReportControllerProvider)
-          .value!
-          .weekStart;
+        final notifier = container.read(
+          weeklyReportControllerProvider.notifier,
+        );
+        await notifier.previousWeek();
+        final selected = container
+            .read(weeklyReportControllerProvider)
+            .value!
+            .weekStart;
 
-      weekCalls.clear();
-      await notifier.refresh();
+        weekCalls.clear();
+        await notifier.refresh();
 
-      expect(weekCalls, [selected]);
-      final state = container.read(weeklyReportControllerProvider);
-      expect(state.value!.weekStart, selected);
-      expect(state.value!.report, isNotNull);
-    });
+        expect(weekCalls, [selected]);
+        final state = container.read(weeklyReportControllerProvider);
+        expect(state.value!.weekStart, selected);
+        expect(state.value!.report, isNotNull);
+      },
+    );
 
     test('householdId null keeps state with null report', () async {
       final noHousehold = ProviderContainer(
@@ -179,7 +189,7 @@ void main() {
       );
       addTearDown(noHousehold.dispose);
 
-      noHousehold.read(weeklyReportControllerProvider);
+      noHousehold.listen(weeklyReportControllerProvider, (_, _) {});
       await waitForLoad();
 
       final state = noHousehold.read(weeklyReportControllerProvider);

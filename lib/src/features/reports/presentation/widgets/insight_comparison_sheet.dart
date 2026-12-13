@@ -44,7 +44,6 @@ class InsightComparisonSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Enero vuelve a diciembre del año anterior.
     final previousYear = month == 1 ? year - 1 : year;
     final previousMonth = month == 1 ? 12 : month - 1;
 
@@ -100,41 +99,163 @@ class _InsightComparisonContent extends StatelessWidget {
       expand: false,
       builder: (_, scrollController) => Column(
         children: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant.withAlpha(80),
-              borderRadius: BorderRadius.circular(2),
+          UnconstrainedBox(
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurfaceVariant.withAlpha(80),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
           _InsightComparisonHeader(insight: insight),
           const Divider(height: 24),
           Expanded(
-            child: ListView(
+            child: CustomScrollView(
               controller: scrollController,
-              children: [
-                _InsightExpenseSection(
+              slivers: [
+                ..._currentExpensesSlivers(
+                  context: context,
                   title: 'Este mes',
-                  emptyLabel: 'Sin gastos este mes',
                   expenses: current,
                   tags: tags,
                 ),
-                const SizedBox(height: 16),
-                _InsightExpenseSection(
+                ..._previousExpensesSlivers(
+                  context: context,
                   title: 'Mes anterior',
-                  emptyLabel: 'Sin gastos el mes anterior',
                   expenses: previous,
-                  tags: const {},
+                  emptyLabel: 'Sin gastos el mes anterior',
                 ),
-                const SizedBox(height: 24),
+                const SliverPadding(
+                  padding: EdgeInsetsDirectional.only(bottom: 24),
+                ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // Inline sliver lists — behaviour-preserving extract of former helpers.
+  List<Widget> _currentExpensesSlivers({
+    required BuildContext context,
+    required String title,
+    required List<Expense> expenses,
+    required Map<int, Set<ExpenseDiffTag>> tags,
+  }) {
+    final subtotal = expenses.fold<double>(0, (s, e) => s + e.amount);
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+          child: _SectionTitle(
+            title: title,
+            amount: expenses.isEmpty ? null : subtotal,
+          ),
+        ),
+      ),
+      if (expenses.isEmpty)
+        const SliverToBoxAdapter()
+      else
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (_, i) => _ExpenseRow(
+              expense: expenses[i],
+              tags: tags[expenses[i].id] ?? const <ExpenseDiffTag>{},
+            ),
+            childCount: expenses.length,
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _previousExpensesSlivers({
+    required BuildContext context,
+    required String title,
+    required List<Expense> expenses,
+    required String emptyLabel,
+  }) {
+    final subtotal = expenses.fold<double>(0, (s, e) => s + e.amount);
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+          child: _SectionTitle(
+            title: title,
+            amount: expenses.isEmpty ? null : subtotal,
+          ),
+        ),
+      ),
+      if (expenses.isEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+            child: Text(
+              emptyLabel,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        )
+      else
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (_, i) => _ExpenseRow(expense: expenses[i], tags: const {}),
+            childCount: expenses.length,
+          ),
+        ),
+    ];
+  }
+}
+
+/// Single expense row inside the comparison bottom sheet.
+class _ExpenseRow extends StatelessWidget {
+  const _ExpenseRow({required this.expense, required this.tags});
+
+  final Expense expense;
+  final Set<ExpenseDiffTag> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final orderedTags = ExpenseDiffTag.values.where(tags.contains);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+      child: ListTile(
+        contentPadding: EdgeInsetsDirectional.zero,
+        title: Text(expense.description ?? 'Sin descripción'),
+        subtitle: Padding(
+          padding: const EdgeInsetsDirectional.only(top: 4),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                _dateFormat.format(expense.date),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              ...orderedTags.map(
+                (tag) => _DiffTagChip(
+                  label: tag == ExpenseDiffTag.nuevo ? 'Nuevo' : 'Grande',
+                ),
+              ),
+            ],
+          ),
+        ),
+        trailing: AmountText(
+          amount: expense.amount,
+          style: theme.textTheme.titleSmall,
+        ),
       ),
     );
   }
@@ -161,7 +282,7 @@ class _InsightComparisonHeader extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsetsDirectional.only(start: 16, end: 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -195,17 +316,24 @@ class _InsightComparisonHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: changeColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '${insight.isIncrease ? '+' : '-'}$pct%',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: changeColor,
-                fontWeight: FontWeight.bold,
+          UnconstrainedBox(
+            child: Container(
+              padding: const EdgeInsetsDirectional.only(
+                start: 6,
+                end: 6,
+                top: 2,
+                bottom: 2,
+              ),
+              decoration: BoxDecoration(
+                color: changeColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${insight.isIncrease ? '+' : '-'}$pct%',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: changeColor,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -215,68 +343,13 @@ class _InsightComparisonHeader extends StatelessWidget {
   }
 }
 
-class _InsightExpenseSection extends StatelessWidget {
-  const _InsightExpenseSection({
-    required this.title,
-    required this.emptyLabel,
-    required this.expenses,
-    required this.tags,
-  });
-
-  final String title;
-  final String emptyLabel;
-  final List<Expense> expenses;
-  final Map<int, Set<ExpenseDiffTag>> tags;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dateFormat = DateFormat('dd/MM/yyyy');
-    final subtotal = expenses.fold<double>(0, (sum, e) => sum + e.amount);
-
-    if (expenses.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _SectionTitle(title: title),
-            const SizedBox(height: 8),
-            Text(
-              emptyLabel,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _SectionTitle(title: title, subtotal: subtotal),
-        ),
-        ...expenses.map(
-          (expense) => _InsightExpenseRow(
-            expense: expense,
-            dateFormat: dateFormat,
-            tags: tags[expense.id] ?? const <ExpenseDiffTag>{},
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.subtotal});
+  const _SectionTitle({required this.title, this.amount});
 
   final String title;
-  final double? subtotal;
+
+  /// Section subtotal; null for an empty section (no amount to show).
+  final double? amount;
 
   @override
   Widget build(BuildContext context) {
@@ -289,66 +362,18 @@ class _SectionTitle extends StatelessWidget {
             context,
           ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
         ),
-        if (subtotal != null)
+        if (amount != null)
           AmountText(
-            amount: subtotal!,
-            style: Theme.of(context).textTheme.titleSmall,
+            amount: amount!,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
       ],
     );
   }
 }
 
-class _InsightExpenseRow extends StatelessWidget {
-  const _InsightExpenseRow({
-    required this.expense,
-    required this.dateFormat,
-    required this.tags,
-  });
-
-  final Expense expense;
-  final DateFormat dateFormat;
-  final Set<ExpenseDiffTag> tags;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Orden fijo de etiquetas: nuevo primero, grande después.
-    final orderedTags = ExpenseDiffTag.values.where(tags.contains);
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      title: Text(expense.description ?? 'Sin descripción'),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              dateFormat.format(expense.date),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            ...orderedTags.map(
-              (tag) => _DiffTagChip(
-                label: tag == ExpenseDiffTag.nuevo ? 'Nuevo' : 'Grande',
-              ),
-            ),
-          ],
-        ),
-      ),
-      trailing: AmountText(
-        amount: expense.amount,
-        style: theme.textTheme.titleSmall,
-      ),
-    );
-  }
-}
-
-/// Chip muted, mismo estilo que 'No es gasto' en report_view.
 class _DiffTagChip extends StatelessWidget {
   const _DiffTagChip({required this.label});
 
@@ -358,7 +383,12 @@ class _DiffTagChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsetsDirectional.only(
+        start: 6,
+        end: 6,
+        top: 2,
+        bottom: 2,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
@@ -372,3 +402,6 @@ class _DiffTagChip extends StatelessWidget {
     );
   }
 }
+
+// Pre-computed formatters — never allocate inside build().
+final _dateFormat = DateFormat('dd/MM/yyyy');

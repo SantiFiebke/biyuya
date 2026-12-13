@@ -50,9 +50,30 @@ GoRouter _buildRouter() => GoRouter(
   ],
 );
 
+// Breakpoints from MainShell: compact <600, medium 600–840, expanded ≥840.
+const _compact = Size(400, 800);
+const _medium = Size(800, 600);
+const _expanded = Size(1000, 800);
+
+const _labels = ['Inicio', 'Gastos', 'Reportes', 'Perfil'];
+
 void main() {
   group('MainShell', () {
-    Future<void> pumpShell(WidgetTester tester, {bool isOnline = true}) async {
+    /// Sets the logical surface size for the adaptive layout under test.
+    void setSurface(WidgetTester tester, Size size) {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    Future<void> pumpShell(
+      WidgetTester tester, {
+      Size size = _medium,
+      bool isOnline = true,
+    }) async {
+      setSurface(tester, size);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -64,24 +85,64 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows the 4 tab destinations', (tester) async {
-      await pumpShell(tester);
+    testWidgets('compact width uses the bottom NavigationBar', (tester) async {
+      await pumpShell(tester, size: _compact);
 
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
-      expect(find.text('Inicio'), findsOneWidget);
-      expect(find.text('Gastos'), findsOneWidget);
-      expect(find.text('Reportes'), findsOneWidget);
-      expect(find.text('Perfil'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      for (final label in _labels) {
+        expect(find.text(label), findsOneWidget);
+      }
       expect(find.text('HOME'), findsOneWidget);
     });
 
-    testWidgets('switches to another tab', (tester) async {
+    testWidgets('medium width uses the NavigationRail', (tester) async {
+      await pumpShell(tester);
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationDrawer), findsNothing);
+      for (final label in _labels) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('HOME'), findsOneWidget);
+    });
+
+    testWidgets('expanded width uses the NavigationDrawer', (tester) async {
+      await pumpShell(tester, size: _expanded);
+
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(NavigationDrawer), findsOneWidget);
+      for (final label in _labels) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.text('HOME'), findsOneWidget);
+    });
+
+    testWidgets('switches branch when a destination is tapped', (tester) async {
       await pumpShell(tester);
 
       await tester.tap(find.text('Gastos'));
       await tester.pumpAndSettle();
 
       expect(find.text('EXPENSES'), findsOneWidget);
+    });
+
+    testWidgets('switches back and forth across every branch', (tester) async {
+      await pumpShell(tester);
+
+      await tester.tap(find.text('Reportes'));
+      await tester.pumpAndSettle();
+      expect(find.text('REPORTS'), findsOneWidget);
+
+      await tester.tap(find.text('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('PROFILE'), findsOneWidget);
+
+      await tester.tap(find.text('Inicio'));
+      await tester.pumpAndSettle();
+      expect(find.text('HOME'), findsOneWidget);
     });
 
     testWidgets('shows OfflineBanner when offline', (tester) async {
@@ -94,6 +155,7 @@ void main() {
     testWidgets('hides OfflineBanner when online', (tester) async {
       await pumpShell(tester);
 
+      // The banner widget is always mounted; online it renders nothing.
       expect(find.textContaining('Sin conexión'), findsNothing);
     });
   });
