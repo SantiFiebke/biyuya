@@ -11,6 +11,7 @@ import 'package:biyuya/src/features/expenses/presentation/controllers/expense_li
 import 'package:biyuya/src/features/expenses/presentation/views/expense_list_view.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter/services.dart' show SystemChannels;
@@ -18,10 +19,21 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
-import '../../../../helpers/test_helpers.dart';
+import '../../../../helpers/test_helpers.dart' hide wrapTest;
+
+/// Expense list renders [MovimientosSegmented], which reads
+/// `GoRouterState.of(context)` — so this file's list tests need a real router
+/// page instead of the plain `MaterialApp` from `wrapTest`.
+Widget wrapTest({required Widget child, List<Override> overrides = const []}) =>
+    wrapTestRouted(
+      child: Scaffold(body: child),
+      location: '/expenses',
+      overrides: overrides,
+    );
 
 final _testCategories = [
   Category(
@@ -206,7 +218,34 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Gastos'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Gastos')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows the Movimientos segmented header', (tester) async {
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ExpenseListView(),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            _listOverride(_testExpenses),
+            expenseControllerProvider.overrideWithValue(
+              AsyncData<List<Expense>>(_testExpenses),
+            ),
+            _settingsOverride(),
+            _emptyMembersOverride(),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MovimientosSegmented), findsOneWidget);
+      expect(find.text('Gastos'), findsWidgets);
+      expect(find.text('Ingresos'), findsOneWidget);
     });
 
     testWidgets('displays category filter chip', (tester) async {
@@ -705,14 +744,22 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(
-            localizationsDelegates: [
+          child: MaterialApp.router(
+            localizationsDelegates: const [
               ...GlobalCupertinoLocalizations.delegates,
               ...GlobalMaterialLocalizations.delegates,
               GlobalWidgetsLocalizations.delegate,
             ],
-            supportedLocales: [Locale('es', 'AR')],
-            home: Scaffold(body: ExpenseListView()),
+            supportedLocales: const [Locale('es', 'AR')],
+            routerConfig: GoRouter(
+              initialLocation: '/expenses',
+              routes: [
+                GoRoute(
+                  path: '/expenses',
+                  builder: (_, _) => const Scaffold(body: ExpenseListView()),
+                ),
+              ],
+            ),
           ),
         ),
       );

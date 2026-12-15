@@ -1,0 +1,12 @@
+export 'controllers/contribution_controller.dart';
+export 'controllers/project_controller.dart';
+export 'views/project_detail_view.dart';
+export 'views/project_form_view.dart';
+export 'views/project_list_view.dart';
+export 'widgets/goal_progress_bar.dart';
+export 'widgets/project_card.dart';
+export 'widgets/project_entry_sheet.dart';
+export 'widgets/project_entry_tile.dart';
+export 'widgets/project_section_header.dart';
+export 'widgets/project_status_chip.dart';
+export 'widgets/project_summary_card.dart';

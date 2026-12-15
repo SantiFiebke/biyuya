@@ -1,3 +1,4 @@
+import 'package:biyuya/src/features/categories/data/default_categories.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/categories/presentation/views/category_list_view.dart';
@@ -50,6 +51,39 @@ List<Override> _dataOverrides(List<Category> categories) => [
     AsyncData<List<Category>>(categories),
   ),
 ];
+
+/// Applies the suggested income categories to [state] like the real
+/// controller should, so the view can re-render the banner away.
+class _SuggestionApplyingController extends CategoryController {
+  _SuggestionApplyingController(this._initial);
+
+  final List<Category> _initial;
+
+  @override
+  AsyncValue<List<Category>> build() => AsyncData(_initial);
+
+  @override
+  Future<int> addSuggestedIncomeCategories() async {
+    final existing = state.value ?? const <Category>[];
+    final next = List<Category>.of(existing);
+    var id = 100;
+    for (final def in defaultCategories.where((d) => d.kind == 'income')) {
+      next.add(
+        Category(
+          id: id++,
+          name: def.name,
+          householdId: 1,
+          createdAt: DateTime(2025),
+          color: def.color,
+          icon: def.icon.toString(),
+          kind: CategoryKind.income,
+        ),
+      );
+    }
+    state = AsyncData(next);
+    return defaultCategories.where((d) => d.kind == 'income').length;
+  }
+}
 
 void main() {
   setUpAll(() {
@@ -233,5 +267,126 @@ void main() {
       },
       timeout: const Timeout(Duration(seconds: 30)),
     );
+  });
+
+  group('CategoryListView sections and suggestions', () {
+    final mixed = [
+      Category(
+        id: 1,
+        name: 'Food',
+        householdId: 1,
+        createdAt: DateTime(2025),
+        kind: CategoryKind.expense,
+      ),
+      Category(
+        id: 3,
+        name: 'Sueldo',
+        householdId: 1,
+        createdAt: DateTime(2025),
+        kind: CategoryKind.income,
+      ),
+    ];
+
+    testWidgets('renders Gastos and Ingresos sections', (tester) async {
+      await tester.pumpWidget(
+        wrapTest(
+          child: const CategoryListView(),
+          overrides: _dataOverrides(mixed),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gastos'), findsOneWidget);
+      expect(find.text('Ingresos'), findsOneWidget);
+      expect(find.text('Food'), findsOneWidget);
+      expect(find.text('Sueldo'), findsOneWidget);
+      expect(find.textContaining('Ahorro'), findsNothing);
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    testWidgets('shows suggested income banner when income cats are missing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapTest(
+          child: const CategoryListView(),
+          overrides: _dataOverrides(_testCategories),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // None of the 5 income defaults exist yet.
+      expect(
+        find.text('Agregar 5 categorías de ingreso sugeridas'),
+        findsOneWidget,
+      );
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    testWidgets('applying suggestions shows a snackbar and hides the banner', (
+      tester,
+    ) async {
+      final fake = _SuggestionApplyingController(_testCategories);
+      await tester.pumpWidget(
+        wrapTest(
+          child: const CategoryListView(),
+          overrides: [categoryControllerProvider.overrideWith(() => fake)],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Agregar 5 categorías de ingreso sugeridas'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Agregar 5 categorías de ingreso sugeridas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('5 categorías agregadas'), findsOneWidget);
+      expect(
+        find.textContaining('categorías de ingreso sugeridas'),
+        findsNothing,
+      );
+      expect(find.text('Ingresos'), findsOneWidget);
+      expect(find.text('Sueldo'), findsOneWidget);
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    // Regression: the Ingresos section dropped `onDelete`. Without it the
+    // trailing delete button disappears (or does nothing) and the list goes
+    // green anyway.
+    testWidgets('delete IconButton on an income tile records the delete', (
+      tester,
+    ) async {
+      final fake = _RecordingCategoryController(mixed);
+      await tester.pumpWidget(
+        wrapTest(
+          child: const CategoryListView(),
+          overrides: [categoryControllerProvider.overrideWith(() => fake)],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final incomeTile = find.widgetWithText(ListTile, 'Sueldo');
+      final deleteButton = find.descendant(
+        of: incomeTile,
+        matching: find.widgetWithIcon(IconButton, Icons.delete),
+      );
+      expect(deleteButton, findsOneWidget);
+
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eliminar categoría'), findsOneWidget);
+      expect(
+        find.text('¿Estás segura de que querés eliminar "Sueldo"?'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(fake.deletedIds, [3]);
+      expect(find.text('Sueldo'), findsNothing);
+    }, timeout: const Timeout(Duration(seconds: 30)));
   });
 }

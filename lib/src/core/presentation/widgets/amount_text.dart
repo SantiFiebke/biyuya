@@ -22,6 +22,9 @@ class AmountText extends StatelessWidget {
     decimalDigits: 2,
   );
 
+  /// Monto formateado (sin símbolo `$`), para labels de `Semantics`.
+  static String formatAmount(double amount) => _format.format(amount).trim();
+
   @override
   Widget build(BuildContext context) {
     final base = (style ?? Theme.of(context).textTheme.titleMedium)?.copyWith(

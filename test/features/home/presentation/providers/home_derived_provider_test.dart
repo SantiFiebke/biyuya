@@ -9,8 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../../helpers/test_helpers.dart';
 
 void main() {
-  /// Overrides the two source controllers with fixed state; the derived
-  /// provider reads them via `watch`, so no Supabase is ever touched.
+  /// Overrides the source controllers with fixed state; the derived provider
+  /// reads them via `watch`, so no Supabase is ever touched.
   ProviderContainer makeContainer({
     List<Expense> expenses = const [],
     List<Category> categories = const [],
@@ -37,7 +37,10 @@ void main() {
       // Month arithmetic rolls year-1 correctly when now.month == 1.
       final prevMonth = DateTime(now.year, now.month - 1, 15);
       final container = makeContainer(
-        categories: [makeCategory(), makeCategory(id: 2, isExpense: false)],
+        categories: [
+          makeCategory(),
+          makeCategory(id: 2, kind: CategoryKind.income),
+        ],
         expenses: [
           makeExpense(amount: 100, date: now),
           // Category 2 is non-countable → excluded from the total.
@@ -114,18 +117,37 @@ void main() {
       );
     });
 
-    test('projectedMonthEnd extrapolates the current spend', () {
+    test('projectedMonthEnd extrapolates the current spend run-rate', () {
       final now = DateTime.now();
       final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
       final container = makeContainer(
+        categories: [makeCategory()],
         expenses: [makeExpense(amount: 120, date: now)],
       );
 
       final derived = container.read(homeDerivedProvider);
       expect(derived.monthlyTotal, 120);
+      // Proyección de GASTO: gastado / día actual * días del mes (sempre ≥ 0).
       expect(
         derived.projectedMonthEnd,
         closeTo(120 / now.day * daysInMonth, 0.001),
+      );
+      expect(derived.projectedMonthEnd, greaterThan(0));
+    });
+
+    test('projectedMonthEnd stays positive with only expenses', () {
+      final now = DateTime.now();
+      final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+      final container = makeContainer(
+        categories: [makeCategory()],
+        expenses: [makeExpense(amount: 900, date: now)],
+      );
+
+      final derived = container.read(homeDerivedProvider);
+      expect(derived.projectedMonthEnd, greaterThan(0));
+      expect(
+        derived.projectedMonthEnd,
+        closeTo(900 / now.day * daysInMonth, 0.001),
       );
     });
 

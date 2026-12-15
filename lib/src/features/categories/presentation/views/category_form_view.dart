@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:biyuya/src/core/presentation/dialogs/info_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
+import 'package:biyuya/src/core/presentation/widgets/icon_picker_grid.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,38 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 export 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart'
     show ColorPickerRow;
-
-const _presetIcons = <IconData>[
-  Icons.shopping_cart, // supermercado
-  Icons.shopping_bag, // compras
-  Icons.restaurant, // salidas / delivery
-  Icons.directions_bus, // transporte
-  Icons.directions_car, // auto
-  Icons.local_gas_station, // combustible
-  Icons.home, // casa
-  Icons.build, // arreglos / reparaciones
-  Icons.medical_services, // salud
-  Icons.school, // educación
-  Icons.fitness_center, // gym
-  Icons.spa, // cuidado personal
-  Icons.pets, // mascotas
-  Icons.child_friendly, // bebé
-  Icons.volunteer_activism, // ayudas
-  Icons.card_giftcard, // regalos
-  Icons.checkroom, // ropa / calzado
-  Icons.credit_card, // tarjetas / préstamos
-  Icons.receipt_long, // servicios
-  Icons.bolt, // servicios (utilities)
-  Icons.phone_android, // telefonía
-  Icons.wifi, // internet
-  Icons.music_note, // ocio
-  Icons.sports_esports, // juegos
-  Icons.movie, // entretenimiento
-  Icons.flight, // viajes
-  Icons.savings, // ahorro
-  Icons.work, // trabajo
-  Icons.category, // otros
-];
+export 'package:biyuya/src/core/presentation/widgets/icon_picker_grid.dart'
+    show IconPickerGrid;
 
 class CategoryFormView extends ConsumerStatefulWidget {
   const CategoryFormView({super.key, this.category});
@@ -61,11 +31,16 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
   late final TextEditingController _budgetController;
   String? _selectedColor;
   IconData? _selectedIcon;
-  bool _isExpense = false;
+  CategoryKind? _kind;
 
   bool get _saving => ref.watch(categoryControllerProvider).isLoading;
-
   bool get isEditing => widget.category != null;
+
+  /// Kinds disponibles para selector: gasto e ingreso.
+  List<CategoryKind> get _availableKinds => const <CategoryKind>[
+    CategoryKind.expense,
+    CategoryKind.income,
+  ];
 
   @override
   void initState() {
@@ -78,11 +53,11 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
           ? FormValidators.formatAmountInput(catBudgetAmount)
           : '',
     );
-    _isExpense = cat?.isExpense ?? true;
+    _kind = cat?.kind ?? CategoryKind.expense;
     _selectedColor = cat?.color;
     final catIcon = cat?.icon;
     _selectedIcon = catIcon != null
-        ? _presetIcons.firstWhere(
+        ? presetIconChoices.firstWhere(
             (e) => e.codePoint.toString() == catIcon,
             orElse: () => iconFromCodePoint(catIcon),
           )
@@ -112,9 +87,9 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
           name: name,
           color: _selectedColor,
           icon: iconCode,
-          budgetAmount: budgetAmount,
+          budgetAmount: _kind == CategoryKind.income ? null : budgetAmount,
           categoryId: categoryId,
-          isExpense: _isExpense,
+          kind: _kind,
         );
 
     if (!mounted) {
@@ -132,12 +107,13 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
     }
   }
 
-  void _onExpenseChanged(bool value) => setState(() => _isExpense = value);
+  void _onKindChanged(CategoryKind value) => setState(() => _kind = value);
 
   void _onIconSelected(IconData? icon) => setState(() => _selectedIcon = icon);
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? 'Editar categoría' : 'Nueva categoría'),
@@ -151,13 +127,23 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
             children: [
               _NameField(_nameController, !_saving),
               const SizedBox(height: 24),
-              _BudgetField(_budgetController, !_saving),
+
+              _KindSelector(
+                kind: _kind ?? CategoryKind.expense,
+                available: _availableKinds,
+                onChanged: _onKindChanged,
+              ),
               const SizedBox(height: 24),
-              _ExpenseSwitch(_isExpense, _onExpenseChanged),
+
+              _BudgetField(
+                controller: _budgetController,
+                enabled: !_saving && _kind != CategoryKind.income,
+                hidden: _kind == CategoryKind.income,
+              ),
               const SizedBox(height: 24),
-              // Color section: kept inline — ColorPickerRow.onSelected
-              // closes over setState + _selectedColor from this state.
-              Text('Color', style: Theme.of(context).textTheme.titleMedium),
+
+              // Color section
+              Text('Color', style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               ColorPickerRow(
                 colors: presetCategoryColors
@@ -178,15 +164,16 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
                 },
               ),
               const SizedBox(height: 24),
-              // Icon section: kept inline — IconPickerGrid.onIconSelected
-              // closes over setState + _selectedIcon from this state.
-              Text('Ícono', style: Theme.of(context).textTheme.titleMedium),
+
+              // Icon section
+              Text('Ícono', style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               IconPickerGrid(
                 selectedIcon: _selectedIcon,
                 onIconSelected: _onIconSelected,
               ),
               const SizedBox(height: 32),
+
               _SubmitButton(
                 saving: _saving,
                 isEditing: isEditing,
@@ -229,13 +216,22 @@ class _NameField extends StatelessWidget {
 }
 
 class _BudgetField extends StatelessWidget {
-  const _BudgetField(this.controller, this.enabled);
+  const _BudgetField({
+    required this.controller,
+    required this.enabled,
+    this.hidden = false,
+  });
 
   final TextEditingController controller;
   final bool enabled;
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) {
+    if (hidden) {
+      return const SizedBox.shrink();
+    }
+
     return TextFormField(
       controller: controller,
       decoration: const InputDecoration(
@@ -262,36 +258,66 @@ class _BudgetField extends StatelessWidget {
   }
 }
 
-class _ExpenseSwitch extends StatelessWidget {
-  const _ExpenseSwitch(this.value, this.onChanged);
+/// Selector de tipo de categoría (Gasto | Ingreso) estilo segmented button.
+class _KindSelector extends StatelessWidget {
+  const _KindSelector({
+    required this.kind,
+    required this.available,
+    required this.onChanged,
+  });
 
-  final bool value;
-  final ValueChanged<bool> onChanged;
+  final CategoryKind kind;
+  final List<CategoryKind> available;
+  final ValueChanged<CategoryKind> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile(
-      secondary: const Icon(Icons.receipt_long_outlined),
-      title: Row(
-        children: [
-          const Expanded(child: Text('Cuenta como gasto')),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => showInfoDialog(
-              context: context,
-              title: '¿Qué significa "Cuenta como gasto"?',
-              content:
-                  'Si lo desactivás, los gastos de esta categoría no se suman a los totales ni a los reportes (por ejemplo, Ahorro). Seguís viendo los movimientos en la lista de gastos.',
-            ),
-          ),
-        ],
-      ),
-      subtitle: const Text('Se suma a los totales y reportes'),
-      value: value,
-      onChanged: onChanged,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Tipo',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 8),
+        SegmentedButton<CategoryKind>(
+          segments: available.map((k) {
+            return ButtonSegment<CategoryKind>(
+              value: k,
+              label: Text(_label(k)),
+              icon: Icon(_icon(k)),
+              tooltip: _tooltip(k),
+            );
+          }).toList(),
+          selected: {kind},
+          onSelectionChanged: (selected) {
+            final v = selected.isNotEmpty ? selected.first : null;
+            if (v != null) {
+              onChanged(v);
+            }
+          },
+        ),
+      ],
     );
   }
+
+  String _label(CategoryKind k) => switch (k) {
+    CategoryKind.expense => 'Gasto',
+    CategoryKind.income => 'Ingreso',
+  };
+
+  IconData _icon(CategoryKind k) => switch (k) {
+    CategoryKind.expense => Icons.receipt_long,
+    CategoryKind.income => Icons.attach_money,
+  };
+
+  String _tooltip(CategoryKind k) => switch (k) {
+    CategoryKind.expense => 'Tipo: Gasto',
+    CategoryKind.income => 'Tipo: Ingreso',
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -343,173 +369,6 @@ class _CancelButton extends StatelessWidget {
     return TextButton(
       onPressed: saving ? null : () => context.pop(),
       child: const Text('Cancelar'),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Icon picker (external component)
-// ---------------------------------------------------------------------------
-
-class IconPickerGrid extends StatefulWidget {
-  const IconPickerGrid({
-    required this.selectedIcon,
-    required this.onIconSelected,
-    super.key,
-  });
-
-  final IconData? selectedIcon;
-  final ValueChanged<IconData?> onIconSelected;
-
-  @override
-  State<IconPickerGrid> createState() => _IconPickerGridState();
-}
-
-class _IconPickerGridState extends State<IconPickerGrid> {
-  static const int _perPage = 8; // 2 filas × 4 columnas
-  static const double _spacing = 8;
-
-  late final PageController _pageController;
-  int _page = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final selected = widget.selectedIcon;
-    final index = selected == null ? -1 : _icons.indexOf(selected);
-    _page = index >= 0 ? index ~/ _perPage : 0;
-    _pageController = PageController(initialPage: _page);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  List<IconData> get _icons => <IconData>[
-    ..._presetIcons,
-    if (widget.selectedIcon != null &&
-        !_presetIcons.contains(widget.selectedIcon))
-      widget.selectedIcon!,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final icons = _icons;
-    final pages = (icons.length / _perPage).ceil();
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final tile = (constraints.maxWidth - 3 * _spacing) / 4;
-            final pageHeight = tile * 2 + _spacing;
-            return SizedBox(
-              height: pageHeight,
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: pages,
-                onPageChanged: (page) => setState(() => _page = page),
-                itemBuilder: (context, page) {
-                  final start = page * _perPage;
-                  final end = (start + _perPage).clamp(0, icons.length);
-                  final pageIcons = icons.sublist(start, end);
-                  return GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 4,
-                          mainAxisSpacing: _spacing,
-                          crossAxisSpacing: _spacing,
-                        ),
-                    itemCount: pageIcons.length,
-                    itemBuilder: (context, index) {
-                      final icon = pageIcons[index];
-                      final isSelected = widget.selectedIcon == icon;
-                      return _IconTile(
-                        icon: icon,
-                        isSelected: isSelected,
-                        onTap: () =>
-                            widget.onIconSelected(isSelected ? null : icon),
-                      );
-                    },
-                  );
-                },
-              ),
-            );
-          },
-        ),
-        if (pages > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(pages, (i) {
-                final active = i == _page;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: active ? 10 : 8,
-                  height: active ? 10 : 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: active
-                        ? colorScheme.primary
-                        : colorScheme.outlineVariant,
-                  ),
-                );
-              }),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _IconTile extends StatelessWidget {
-  const _IconTile({
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: 'ícono',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? colorScheme.primaryContainer
-                  : colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-              border: isSelected
-                  ? Border.all(color: colorScheme.primary, width: 2)
-                  : null,
-            ),
-            child: Icon(
-              icon,
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

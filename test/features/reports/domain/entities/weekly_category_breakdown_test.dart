@@ -28,18 +28,18 @@ void main() {
     test('carries through optional color, icon and isExpense', () {
       final breakdown = WeeklyCategoryBreakdown.fromBudget(
         categoryId: 7,
-        categoryName: 'Ahorro',
+        categoryName: 'Sueldo',
         amount: 10,
         budgetAmount: 43.3,
         categoryColor: '#00FF00',
-        categoryIcon: 'savings',
+        categoryIcon: '63046',
         isExpense: false,
       );
 
       expect(breakdown.categoryId, 7);
-      expect(breakdown.categoryName, 'Ahorro');
+      expect(breakdown.categoryName, 'Sueldo');
       expect(breakdown.categoryColor, '#00FF00');
-      expect(breakdown.categoryIcon, 'savings');
+      expect(breakdown.categoryIcon, '63046');
       expect(breakdown.isExpense, isFalse);
     });
 

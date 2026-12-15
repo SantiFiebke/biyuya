@@ -1,7 +1,8 @@
-import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
+import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
+import 'package:biyuya/src/features/incomes/domain/repositories/income_repository_base.dart';
 import 'package:biyuya/src/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:biyuya/src/features/reports/domain/repositories/report_repository_base.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import '../../../../helpers/test_helpers.dart';
 class _FakeExpenseRepository implements ExpenseRepositoryBase {
   final List<({int householdId, int year, int month})> monthCalls = [];
   final Map<String, List<Expense>> expensesByMonth = <String, List<Expense>>{};
+  List<Expense> allExpenses = const <Expense>[];
   ExpenseFailure? failure;
 
   @override
@@ -33,7 +35,13 @@ class _FakeExpenseRepository implements ExpenseRepositoryBase {
   @override
   Future<Result<List<Expense>, ExpenseFailure>> getExpenses({
     required int householdId,
-  }) async => const Error(ExpenseFailure('not used'));
+  }) async {
+    final failure = this.failure;
+    if (failure != null) {
+      return Error(failure);
+    }
+    return Success(allExpenses);
+  }
 
   @override
   Future<Result<Expense, ExpenseFailure>> createExpense({
@@ -77,12 +85,14 @@ class _FakeExpenseRepository implements ExpenseRepositoryBase {
 
 void main() {
   late _FakeExpenseRepository expenseRepo;
+  late FakeIncomeRepository incomeRepo;
   late List<Category> categories;
   late ReportRepositoryImpl repository;
 
   setUp(() {
     expenseRepo = _FakeExpenseRepository();
-    repository = ReportRepositoryImpl(expenseRepo, const CategoryCache());
+    incomeRepo = FakeIncomeRepository();
+    repository = ReportRepositoryImpl(expenseRepo, incomeRepo);
 
     // September 2026 (current month under test).
     expenseRepo.expensesByMonth['2026-9'] = [
@@ -99,6 +109,8 @@ void main() {
     categories = [
       makeCategory(name: 'Comida'),
       makeCategory(id: 2, name: 'Transporte'),
+      makeCategory(id: 9, name: 'Sueldo', kind: CategoryKind.income),
+      makeCategory(id: 10, name: 'Mascotas'),
     ];
   });
 
@@ -189,4 +201,223 @@ void main() {
       expect(failure.message, contains('db exploded'));
     });
   });
+
+  group('ReportRepositoryImpl.getMonthlyReport incomes', () {
+    Income income({
+      required int id,
+      required double amount,
+      int categoryId = 9,
+    }) {
+      return Income(
+        id: id,
+        amount: amount,
+        date: DateTime(2026, 9, 10),
+        householdId: 1,
+        categoryId: categoryId,
+        createdAt: DateTime(2026, 9, 10),
+      );
+    }
+
+    test('incomeTotal sums only income-kind categories', () async {
+      incomeRepo.incomesByMonth['2026-9'] = [
+        income(id: 1, amount: 1000),
+        income(id: 2, amount: 500),
+        // Expense/unknown-kind categories are not income.
+        income(id: 3, amount: 300, categoryId: 10),
+        income(id: 4, amount: 700, categoryId: 2),
+      ];
+
+      final result = await repository.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+      expect(report.incomeTotal, 1500);
+      // Expense totals are unaffected by incomes.
+      expect(report.total, 450);
+    });
+
+    test('incomeBreakdowns group by category over incomeTotal', () async {
+      incomeRepo.incomesByMonth['2026-9'] = [
+        income(id: 1, amount: 1000),
+        income(id: 2, amount: 500),
+      ];
+
+      final result = await repository.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+      final breakdown = report.incomeBreakdowns.single;
+      expect(breakdown.categoryId, 9);
+      expect(breakdown.categoryName, 'Sueldo');
+      expect(breakdown.amount, 1500);
+      expect(breakdown.percentage, closeTo(100, 0.001));
+      expect(breakdown.isExpense, isFalse);
+    });
+
+    test('net = incomeTotal - countable expenses', () async {
+      incomeRepo.incomesByMonth['2026-9'] = [income(id: 1, amount: 1000)];
+
+      final result = await repository.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+      expect(report.incomeTotal, 1000);
+      expect(report.total, 450);
+      expect(report.net, 550);
+    });
+
+    test('without incomes net is minus the expense total', () async {
+      final result = await repository.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+      expect(report.incomeTotal, 0);
+      expect(report.incomeBreakdowns, isEmpty);
+      expect(report.net, -450);
+    });
+
+    test('income repository error maps to Error(ReportFailure)', () async {
+      // FakeIncomeRepository has no failure switch; force one via a throwing
+      // subclass.
+      final failing = _FailingIncomeRepository();
+      final repo = ReportRepositoryImpl(expenseRepo, failing);
+
+      final result = await repo.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+
+      expect(result.isError(), isTrue);
+    });
+  });
+
+  group('ReportRepositoryImpl.getWeeklyReport', () {
+    // Monday 2026-09-07; week = [09-07, 09-14), previous = [08-31, 09-07).
+    final weekStart = DateTime(2026, 9, 7);
+
+    test('excludes income categories from the weekly total', () async {
+      expenseRepo.allExpenses = [
+        makeExpense(amount: 100, date: DateTime(2026, 9, 8)),
+        makeExpense(
+          id: 2,
+          amount: 500,
+          categoryId: 10,
+          date: DateTime(2026, 9, 9),
+        ),
+        makeExpense(
+          id: 3,
+          amount: 400,
+          categoryId: 9,
+          date: DateTime(2026, 9, 10),
+        ),
+      ];
+
+      final result = await repository.getWeeklyReport(
+        householdId: 1,
+        weekStart: weekStart,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+      expect(report.total, 600); // 100 + 500, income 400 excluded
+      expect(
+        report.breakdowns.firstWhere((b) => b.categoryId == 9).isExpense,
+        isFalse,
+      );
+    });
+
+    test(
+      'variation is (total - previousWeekTotal) / previousWeekTotal * 100',
+      () async {
+        expenseRepo.allExpenses = [
+          makeExpense(amount: 300, date: DateTime(2026, 9, 7)),
+          makeExpense(id: 2, date: DateTime(2026, 9, 8)),
+          makeExpense(id: 3, amount: 200, date: DateTime(2026, 9)),
+        ];
+
+        final result = await repository.getWeeklyReport(
+          householdId: 1,
+          weekStart: weekStart,
+          categories: categories,
+        );
+
+        expect(result.isSuccess(), isTrue);
+        final report = result.when(
+          (report) => report,
+          (failure) => throw StateError('expected Success, got $failure'),
+        );
+
+        expect(report.total, 400); // 300 + 100
+        expect(report.previousWeekTotal, 200);
+        expect(report.variation, closeTo(100.0, 0.001)); // (400-200)/200*100
+        expect(report.weekEnd, DateTime(2026, 9, 14));
+        expect(report.year, 2026);
+      },
+    );
+
+    test('variation is 0 when previousWeekTotal is 0', () async {
+      expenseRepo.allExpenses = [
+        makeExpense(amount: 300, date: DateTime(2026, 9, 7)),
+      ];
+
+      final result = await repository.getWeeklyReport(
+        householdId: 1,
+        weekStart: weekStart,
+        categories: categories,
+      );
+
+      final report = result.when(
+        (report) => report,
+        (failure) => throw StateError('expected Success, got $failure'),
+      );
+
+      expect(report.previousWeekTotal, 0);
+      expect(report.variation, 0.0);
+      expect(report.hasPreviousData, isFalse);
+    });
+  });
+}
+
+/// Income repository whose month fetch always fails — exercises the error
+/// branch of `getMonthlyReport`.
+class _FailingIncomeRepository extends FakeIncomeRepository {
+  @override
+  Future<Result<List<Income>, IncomeFailure>> getIncomesByMonth({
+    required int householdId,
+    required int year,
+    required int month,
+  }) async => const Error(IncomeFailure('income db down'));
 }

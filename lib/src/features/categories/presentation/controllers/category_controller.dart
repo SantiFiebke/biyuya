@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
+import 'package:biyuya/src/features/categories/data/default_categories.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/provider/categories_provider.dart';
 import 'package:biyuya/src/features/categories/provider/category_repository_provider.dart';
@@ -48,7 +49,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async {
     final householdId = ref
         .read(authSessionControllerProvider)
@@ -68,7 +69,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
       icon: icon,
       budgetAmount: budgetAmount,
       householdId: householdId,
-      isExpense: isExpense,
+      kind: kind,
     );
 
     return result.when(
@@ -90,7 +91,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async {
     final previous = state.value ?? [];
 
@@ -102,7 +103,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
       color: color,
       icon: icon,
       budgetAmount: budgetAmount,
-      isExpense: isExpense,
+      kind: kind,
     );
 
     return result.when(
@@ -131,7 +132,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
     String? icon,
     double? budgetAmount,
     int? categoryId, // null = create, non-null = update
-    bool isExpense = true,
+    CategoryKind? kind,
   }) {
     if (categoryId != null) {
       return updateCategory(
@@ -140,7 +141,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
         color: color,
         icon: icon,
         budgetAmount: budgetAmount,
-        isExpense: isExpense,
+        kind: kind,
       );
     }
     return createCategory(
@@ -148,7 +149,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
       color: color,
       icon: icon,
       budgetAmount: budgetAmount,
-      isExpense: isExpense,
+      kind: kind,
     );
   }
 
@@ -170,5 +171,62 @@ class CategoryController extends _$CategoryController with RequestGuard {
         return false;
       },
     );
+  }
+
+  /// Inserta las categorías de ingreso sugeridas (default) que aún no existen.
+  ///
+  /// Idempotente: deduplica contra [state] Y las inserciones intermedias del
+  /// mismo método; además actualiza el estado tras insertar para cubrir la
+  /// ventana entre llamada y reflect de invalidate().
+  Future<int> addSuggestedIncomeCategories() async {
+    final incomeDefaults = defaultCategories.where((d) => d.kind == 'income');
+
+    // Set compartido: state actual + nombres recién insertados en esta llamada.
+    final seenNames = <String>{
+      ...(state.value ?? const <Category>[]).map((c) => c.name),
+    };
+
+    var added = 0;
+    final createdCategories = <Category>[];
+    for (final def in incomeDefaults) {
+      if (seenNames.contains(def.name)) {
+        continue;
+      }
+
+      final householdId = ref
+          .read(authSessionControllerProvider)
+          .value
+          ?.householdIdValue;
+      if (householdId == null) {
+        break;
+      }
+
+      final repo = ref.read(categoryRepositoryProvider);
+      final result = await repo.createCategory(
+        name: def.name,
+        color: def.color,
+        icon: def.icon.toString(),
+        householdId: householdId,
+        kind: CategoryKind.income,
+      );
+
+      final created = result.when((c) => c, (_) => null);
+      if (created != null) {
+        seenNames.add(def.name);
+        createdCategories.add(created);
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      // Actualizar el propio state con lo insertado + lo ya existente, para
+      // que llamadas consecutivas a la misma instancia sean realmente
+      // idempotentes (sin depender de la invalidación asíncrona).
+      final existing = state.value ?? const <Category>[];
+      state = AsyncData<List<Category>>([...existing, ...createdCategories]);
+      ref.invalidate(categoriesProvider);
+    }
+
+    return added;
   }
 }

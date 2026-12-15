@@ -3,32 +3,45 @@ import 'dart:async';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
+import 'package:biyuya/src/features/categories/domain/entities/category.dart'
+    show CategoryKind;
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows a modal bottom sheet for creating a new category.
+///
+/// [defaultKind] sets the initial kind for the category; defaults to expense.
 /// Returns the new category's ID if created, null otherwise.
-Future<int?> showCreateCategorySheet(
-  BuildContext context,
-  WidgetRef ref,
-) async {
+Future<int?> showCreateCategorySheet({
+  required BuildContext context,
+  required WidgetRef ref,
+  CategoryKind defaultKind = CategoryKind.expense,
+}) async {
   int? newCategoryId;
 
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (context) =>
-        _CreateCategorySheet(ref: ref, onCreateId: (id) => newCategoryId = id),
+    builder: (context) => _CreateCategorySheet(
+      ref: ref,
+      defaultKind: defaultKind,
+      onCreateId: (id) => newCategoryId = id,
+    ),
   );
 
   return newCategoryId;
 }
 
 class _CreateCategorySheet extends StatefulWidget {
-  const _CreateCategorySheet({required this.ref, required this.onCreateId});
+  const _CreateCategorySheet({
+    required this.ref,
+    required this.defaultKind,
+    required this.onCreateId,
+  });
 
   final WidgetRef ref;
+  final CategoryKind defaultKind;
   final void Function(int id) onCreateId;
 
   @override
@@ -63,6 +76,7 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
         .createCategory(
           name: _nameController.text.trim(),
           color: _selectedColor,
+          kind: widget.defaultKind,
         );
 
     if (!success || !mounted) {

@@ -72,7 +72,7 @@ void main() {
               ),
               makeBreakdown(
                 categoryId: 3,
-                categoryName: 'Ahorro',
+                categoryName: 'Sueldo',
                 amount: 500,
                 budgetAmount: 1000,
                 isExpense: false, // no-gasto se ignora
@@ -91,7 +91,7 @@ void main() {
       expect(find.byType(BudgetProgressRow), findsOneWidget);
       expect(find.text('Ocio'), findsOneWidget);
       expect(find.text('Comida'), findsNothing);
-      expect(find.text('Ahorro'), findsNothing);
+      expect(find.text('Sueldo'), findsNothing);
     });
 
     testWidgets('renders SizedBox.shrink when no category has budget', (

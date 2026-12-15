@@ -13,8 +13,9 @@ import 'package:biyuya/src/features/categories/presentation/controllers/category
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_list_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
+import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart';
+import 'package:biyuya/src/features/projects/provider/project_sync_providers.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
-import 'package:biyuya/src/features/reports/presentation/controllers/savings_report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/weekly_report_controller.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:biyuya/src/navigation/provider/router_provider.dart';
@@ -160,10 +161,13 @@ class AuthSessionController extends _$AuthSessionController {
     );
   }
 
-  /// Drops offline pending expenses + cached categories/profile so
-  /// old-household data never merges into the next household/account.
+  /// Drops offline pending expenses/incomes/contributions + cached
+  /// categories/profile so old-household data never merges into the next
+  /// household/account.
   Future<void> _clearLocalHouseholdData() async {
     await ref.read(pendingExpenseStoreProvider).clear();
+    await ref.read(pendingIncomeStoreProvider).clear();
+    await ref.read(pendingContributionStoreProvider).clear();
     await const CategoryCache().clear();
     await const ProfileCache().clear();
   }
@@ -175,7 +179,6 @@ class AuthSessionController extends _$AuthSessionController {
       ..invalidate(expenseListControllerProvider)
       ..invalidate(reportControllerProvider)
       ..invalidate(weeklyReportControllerProvider)
-      ..invalidate(savingsReportControllerProvider)
       ..invalidate(householdNameProvider)
       ..invalidate(householdMembersProvider)
       ..invalidate(settingsControllerProvider);

@@ -8,9 +8,14 @@ const List<NavigationDestination> kTabDestinations = [
     label: 'Inicio',
   ),
   NavigationDestination(
-    icon: Icon(Icons.receipt_long_outlined),
-    selectedIcon: Icon(Icons.receipt_long),
-    label: 'Gastos',
+    icon: Icon(Icons.swap_horiz),
+    selectedIcon: Icon(Icons.swap_horiz),
+    label: 'Movimientos',
+  ),
+  NavigationDestination(
+    icon: Icon(Icons.savings_outlined),
+    selectedIcon: Icon(Icons.savings),
+    label: 'Metas',
   ),
   NavigationDestination(
     icon: Icon(Icons.bar_chart_outlined),

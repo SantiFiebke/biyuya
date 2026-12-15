@@ -24,6 +24,7 @@ import 'package:biyuya/src/features/expenses/presentation/widgets/member_filter_
 import 'package:biyuya/src/features/expenses/provider/debt_settlement_provider.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:biyuya/src/navigation/domain/service/navigator_service.dart';
+import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented.dart';
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
@@ -273,6 +274,9 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
       ),
       body: Column(
         children: [
+          // 0. Segmented Gastos | Ingresos (Movimientos)
+          const MovimientosSegmented(),
+
           // 1. Filter bar (chips espejo de los filtros server-side)
           FilterBar(
             selectedCategoryId: listState.categoryId,

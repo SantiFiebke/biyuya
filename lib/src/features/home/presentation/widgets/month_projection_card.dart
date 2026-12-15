@@ -1,7 +1,7 @@
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Tile compacto con la proyección de gasto al fin del mes.
+/// Tile compacto con la proyección del gasto al fin del mes.
 class MonthProjectionCard extends StatelessWidget {
   const MonthProjectionCard({
     required this.projectedMonthEnd,
@@ -9,7 +9,8 @@ class MonthProjectionCard extends StatelessWidget {
     super.key,
   });
 
-  /// Proyección calculada por HomeController (sin cálculos en build).
+  /// Proyección del gasto calculada por el provider derivado (sin cálculos en
+  /// build). Siempre ≥ 0; el guard de signo queda por si se reusa.
   final double projectedMonthEnd;
 
   /// Días restantes en el mes — precomputados en el controller.
@@ -49,7 +50,9 @@ class MonthProjectionCard extends StatelessWidget {
             ),
             AmountText(
               amount: projectedMonthEnd,
+              color: projectedMonthEnd < 0 ? cs.error : null,
               style: theme.textTheme.titleLarge,
+              showSign: projectedMonthEnd < 0,
             ),
           ],
         ),

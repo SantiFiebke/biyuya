@@ -1,5 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Nav label style shared by the bottom bar and the rail: small and subtle,
+/// while the icon carries the emphasis.
+///
+/// 10sp keeps 'Movimientos' on one line in a 320dp-wide bottom bar
+/// (5 destinations -> 64dp each; the label measures ~60-61dp). The previous
+/// 14sp label wrapped to two lines and clipped.
+///
+/// shortcut: labels wrap again above ~1.1 text scale; Flutter's NavigationBar
+/// exposes no maxLines, so revisit if large accessibility sizes matter.
+TextStyle? _navLabelStyle({
+  required TextTheme textTheme,
+  required Color color,
+}) => textTheme.labelSmall?.copyWith(
+  fontSize: 10,
+  fontWeight: FontWeight.w500,
+  letterSpacing: 0.1,
+  color: color,
+);
+
 class MaterialTheme {
   const MaterialTheme(this.textTheme);
   final TextTheme textTheme;
@@ -415,8 +434,35 @@ class MaterialTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: colorScheme.primaryContainer,
         elevation: 0,
-        labelTextStyle: WidgetStatePropertyAll(
-          textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>(
+          (states) => _navLabelStyle(
+            textTheme: textTheme,
+            color: states.contains(WidgetState.selected)
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>(
+          (states) => states.contains(WidgetState.selected)
+              ? IconThemeData(size: 26, color: colorScheme.primary)
+              : IconThemeData(size: 24, color: colorScheme.onSurfaceVariant),
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        indicatorColor: colorScheme.primaryContainer,
+        selectedIconTheme: IconThemeData(size: 26, color: colorScheme.primary),
+        unselectedIconTheme: IconThemeData(
+          size: 24,
+          color: colorScheme.onSurfaceVariant,
+        ),
+        selectedLabelTextStyle: _navLabelStyle(
+          textTheme: textTheme,
+          color: colorScheme.primary,
+        ),
+        unselectedLabelTextStyle: _navLabelStyle(
+          textTheme: textTheme,
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
         ),
       ),
       snackBarTheme: SnackBarThemeData(

@@ -3,7 +3,9 @@ import 'package:biyuya/src/features/auth/presentation/presentation.dart';
 import 'package:biyuya/src/features/categories/categories.dart';
 import 'package:biyuya/src/features/expenses/expenses.dart';
 import 'package:biyuya/src/features/home/home.dart';
+import 'package:biyuya/src/features/incomes/incomes.dart';
 import 'package:biyuya/src/features/profile/profile.dart';
+import 'package:biyuya/src/features/projects/projects.dart';
 import 'package:biyuya/src/features/reports/reports.dart';
 import 'package:biyuya/src/navigation/presentation/main_shell.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
@@ -122,7 +124,8 @@ GoRouter router(Ref ref) {
             ],
           ),
 
-          // Branch 1: Expenses (subrutas relativas)
+          // Branch 1: Movimientos (Gastos + Ingresos, subrutas relativas).
+          // Aterriza en /expenses (primer árbol del branch).
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -156,10 +159,75 @@ GoRouter router(Ref ref) {
                   ),
                 ],
               ),
+              GoRoute(
+                path: AppRoute.incomes.path,
+                builder: (context, state) => const IncomeListView(),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => IncomeFormView(
+                      initialCategoryId: int.tryParse(
+                        state.uri.queryParameters['categoryId'] ?? '',
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    builder: (context, state) {
+                      // Deep link may omit extra — fall back to empty form.
+                      final income = state.extra as Income?;
+                      return IncomeFormView(income: income);
+                    },
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) {
+                      final incomeId = int.tryParse(
+                        state.pathParameters['id'] ?? '',
+                      );
+                      return IncomeDetailView(incomeId: incomeId);
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
 
-          // Branch 2: Reports
+          // Branch 2: Metas (Projects). Subrutas relativas, `new` antes de `:id`.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoute.projects.path,
+                builder: (context, state) => const ProjectListView(),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => const ProjectFormView(),
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    builder: (context, state) {
+                      // Deep link may omit extra — fall back to empty form.
+                      final project = state.extra as Project?;
+                      return ProjectFormView(project: project);
+                    },
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) {
+                      final projectId = int.tryParse(
+                        state.pathParameters['id'] ?? '',
+                      );
+                      // Id no numérico: -1 cae en la vista "no encontrada".
+                      return ProjectDetailView(projectId: projectId ?? -1);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          // Branch 3: Reports
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -169,7 +237,7 @@ GoRouter router(Ref ref) {
             ],
           ),
 
-          // Branch 3: Profile
+          // Branch 4: Profile
           StatefulShellBranch(
             routes: [
               GoRoute(

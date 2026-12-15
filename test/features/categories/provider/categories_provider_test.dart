@@ -38,7 +38,7 @@ class _FakeCategoryRepository implements CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async => throw UnimplementedError();
 
   @override
@@ -48,7 +48,7 @@ class _FakeCategoryRepository implements CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async => throw UnimplementedError();
 
   @override

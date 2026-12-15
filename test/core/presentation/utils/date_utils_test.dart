@@ -16,4 +16,18 @@ void main() {
       expect(formatHumanDate(DateTime(2025, 5, 14)), '14 de mayo');
     });
   });
+
+  group('formatMonthYear', () {
+    test('long month name + year', () {
+      expect(formatMonthYear(DateTime(2027, 1, 15)), 'enero 2027');
+      expect(formatMonthYear(DateTime(2026, 12)), 'diciembre 2026');
+    });
+  });
+
+  group('formatShortDate', () {
+    test('day + abbreviated month + year', () {
+      expect(formatShortDate(DateTime(2026, 12, 12)), '12 dic 2026');
+      expect(formatShortDate(DateTime(2026, 9)), '1 sept 2026');
+    });
+  });
 }

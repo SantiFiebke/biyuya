@@ -17,6 +17,10 @@ enum AppRoute {
   categoryNew('category-new', '/categories/new'),
   expenses('expenses', '/expenses'),
   expenseNew('expense-new', '/expenses/new'),
+  incomes('incomes', '/incomes'),
+  incomeNew('income-new', '/incomes/new'),
+  projects('projects', '/projects'),
+  projectNew('project-new', '/projects/new'),
   reports('reports', '/reports'),
   profile('profile', '/profile');
 
@@ -29,4 +33,8 @@ enum AppRoute {
   static String categoryEdit(String id) => '/categories/$id/edit';
   static String expenseEdit(String id) => '/expenses/$id/edit';
   static String expenseDetail(String id) => '/expenses/$id';
+  static String incomeEdit(String id) => '/incomes/$id/edit';
+  static String incomeDetail(String id) => '/incomes/$id';
+  static String projectEdit(String id) => '/projects/$id/edit';
+  static String projectDetail(String id) => '/projects/$id';
 }

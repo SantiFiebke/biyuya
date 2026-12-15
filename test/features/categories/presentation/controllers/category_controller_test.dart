@@ -1,4 +1,5 @@
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
+import 'package:biyuya/src/features/categories/data/default_categories.dart';
 // Cascade pattern: Riverpod notifiers require intermediate variables for async
 // guards (ref.mounted checks); combining into a single expression would lose
 // the notifier reference needed after await gaps.
@@ -87,21 +88,57 @@ void main() {
       Result<Category, CategoryFailure>? createResult,
       Result<Category, CategoryFailure>? updateResult,
       Result<void, CategoryFailure>? deleteResult,
+      Result<Category, CategoryFailure> Function(String name)? onCreate,
+      Result<Category, CategoryFailure> Function(String name)? onUpdate,
     }) {
       final repo = MockCategoryRepository();
-      if (createResult != null) {
+      if (onCreate != null) {
         when(
           () => repo.createCategory(
             name: any(named: 'name'),
             householdId: any(named: 'householdId'),
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: any(named: 'kind'),
+          ),
+        ).thenAnswer((invocation) async {
+          return onCreate(invocation.namedArguments[#name] as String);
+        });
+      } else if (createResult != null) {
+        when(
+          () => repo.createCategory(
+            name: any(named: 'name'),
+            householdId: any(named: 'householdId'),
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: any(named: 'kind'),
           ),
         ).thenAnswer((_) async => createResult);
       }
-      if (updateResult != null) {
+      if (onUpdate != null) {
         when(
           () => repo.updateCategory(
             id: any(named: 'id'),
             name: any(named: 'name'),
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: any(named: 'kind'),
+          ),
+        ).thenAnswer((invocation) async {
+          return onUpdate(invocation.namedArguments[#name] as String);
+        });
+      } else if (updateResult != null) {
+        when(
+          () => repo.updateCategory(
+            id: any(named: 'id'),
+            name: any(named: 'name'),
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: any(named: 'kind'),
           ),
         ).thenAnswer((_) async => updateResult);
       }
@@ -121,17 +158,21 @@ void main() {
       Result<Category, CategoryFailure>? createResult,
       Result<Category, CategoryFailure>? updateResult,
       Result<void, CategoryFailure>? deleteResult,
+      Result<Category, CategoryFailure> Function(String name)? onCreate,
+      Result<Category, CategoryFailure> Function(String name)? onUpdate,
+      AsyncValue<List<Category>> categoryState =
+          const AsyncData<List<Category>>([]),
     }) {
       final repo = repoMock(
         createResult: createResult,
         updateResult: updateResult,
         deleteResult: deleteResult,
+        onCreate: onCreate,
+        onUpdate: onUpdate,
       );
       return ProviderContainer(
         overrides: [
-          categoriesProvider.overrideWithValue(
-            const AsyncData<List<Category>>([]),
-          ),
+          categoriesProvider.overrideWithValue(categoryState),
           categoryRepositoryProvider.overrideWith((ref) => repo),
           authSessionControllerProvider.overrideWith(
             FakeAuthSessionController.new,
@@ -219,6 +260,302 @@ void main() {
       final result = await notifier.deleteCategory(id: 99);
       expect(result, isFalse);
       expect(c.read(categoryControllerProvider).hasError, isTrue);
+    });
+
+    // -- kind-aware create/update --
+
+    test(
+      'createCategory forwards kind to the repository and stores it',
+      () async {
+        final newCat = makeCategory(
+          id: 3,
+          name: 'Sueldo',
+          kind: CategoryKind.income,
+        );
+        final repo = MockCategoryRepository();
+        when(
+          () => repo.createCategory(
+            name: 'Sueldo',
+            householdId: 1,
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: CategoryKind.income,
+          ),
+        ).thenAnswer((_) async => Success(newCat));
+        when(
+          () => repo.getCategories(householdId: any(named: 'householdId')),
+        ).thenAnswer((_) async => const Success([]));
+
+        final c = ProviderContainer(
+          overrides: [
+            categoriesProvider.overrideWithValue(
+              const AsyncData<List<Category>>([]),
+            ),
+            categoryRepositoryProvider.overrideWith((ref) => repo),
+            authSessionControllerProvider.overrideWith(
+              FakeAuthSessionController.new,
+            ),
+          ],
+        );
+        addTearDown(c.dispose);
+        await _drain();
+
+        final notifier = c.read(categoryControllerProvider.notifier);
+        final result = await notifier.createCategory(
+          name: 'Sueldo',
+          kind: CategoryKind.income,
+        );
+
+        expect(result, isTrue);
+        expect(c.read(categoryControllerProvider).value, hasLength(1));
+        expect(
+          c.read(categoryControllerProvider).value!.single.kind,
+          CategoryKind.income,
+        );
+        // Exact-kind stub matched, so the named argument reached the repo.
+        verify(
+          () => repo.createCategory(
+            name: 'Sueldo',
+            householdId: 1,
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: CategoryKind.income,
+          ),
+        ).called(1);
+      },
+    );
+
+    test(
+      'updateCategory forwards kind and replaces the stored category',
+      () async {
+        final updated = makeCategory(
+          id: 5,
+          name: 'Sueldo',
+          kind: CategoryKind.income,
+        );
+        final repo = MockCategoryRepository();
+        when(
+          () => repo.updateCategory(
+            id: 5,
+            name: 'Sueldo',
+            color: any(named: 'color'),
+            icon: any(named: 'icon'),
+            budgetAmount: any(named: 'budgetAmount'),
+            kind: CategoryKind.income,
+          ),
+        ).thenAnswer((_) async => Success(updated));
+        when(
+          () => repo.getCategories(householdId: any(named: 'householdId')),
+        ).thenAnswer((_) async => const Success([]));
+
+        final c = ProviderContainer(
+          overrides: [
+            categoriesProvider.overrideWithValue(
+              const AsyncData<List<Category>>([]),
+            ),
+            categoryRepositoryProvider.overrideWith((ref) => repo),
+            authSessionControllerProvider.overrideWith(
+              FakeAuthSessionController.new,
+            ),
+          ],
+        );
+        addTearDown(c.dispose);
+
+        final notifier = c.read(categoryControllerProvider.notifier);
+        notifier.state = AsyncData<List<Category>>([
+          makeCategory(id: 5, name: 'Sueldo'),
+        ]);
+
+        final result = await notifier.updateCategory(
+          id: 5,
+          name: 'Sueldo',
+          kind: CategoryKind.income,
+        );
+
+        expect(result, isTrue);
+        expect(notifier.state.value!.single.kind, CategoryKind.income);
+      },
+    );
+
+    test('submitCategory without kind keeps kind null (DB default)', () async {
+      final newCat = makeCategory(id: 4, name: 'Sin kind');
+      final repo = MockCategoryRepository();
+      when(
+        () => repo.createCategory(
+          name: 'Sin kind',
+          householdId: 1,
+          color: any(named: 'color'),
+          icon: any(named: 'icon'),
+          budgetAmount: any(named: 'budgetAmount'),
+          kind: any(named: 'kind'),
+        ),
+      ).thenAnswer((_) async => Success(newCat));
+      when(
+        () => repo.getCategories(householdId: any(named: 'householdId')),
+      ).thenAnswer((_) async => const Success([]));
+
+      final c = ProviderContainer(
+        overrides: [
+          categoriesProvider.overrideWithValue(
+            const AsyncData<List<Category>>([]),
+          ),
+          categoryRepositoryProvider.overrideWith((ref) => repo),
+          authSessionControllerProvider.overrideWith(
+            FakeAuthSessionController.new,
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      await _drain();
+
+      final result = await c
+          .read(categoryControllerProvider.notifier)
+          .submitCategory(name: 'Sin kind');
+
+      expect(result, isTrue);
+    });
+
+    // -- suggested income categories --
+
+    group('addSuggestedIncomeCategories', () {
+      final incomeDefaults = defaultCategories
+          .where((d) => d.kind == 'income')
+          .map((d) => d.name)
+          .toList();
+
+      test('inserts every income default with kind=income', () async {
+        final created = <String>[];
+        final c = makeCrud(
+          onCreate: (name) {
+            created.add(name);
+            return Success(
+              makeCategory(
+                id: created.length,
+                name: name,
+                kind: CategoryKind.income,
+              ),
+            );
+          },
+        );
+        addTearDown(c.dispose);
+
+        final added = await c
+            .read(categoryControllerProvider.notifier)
+            .addSuggestedIncomeCategories();
+
+        expect(added, incomeDefaults.length);
+        expect(created, incomeDefaults);
+      });
+
+      test('skips income categories that already exist by name', () async {
+        final created = <String>[];
+        final c = makeCrud(
+          onCreate: (name) {
+            created.add(name);
+            return Success(
+              makeCategory(
+                id: created.length,
+                name: name,
+                kind: CategoryKind.income,
+              ),
+            );
+          },
+        );
+        addTearDown(c.dispose);
+
+        // Seed the controller state directly: the dedupe reads state.value.
+        final notifier = c.read(categoryControllerProvider.notifier);
+        notifier.state = AsyncData<List<Category>>([
+          makeCategory(name: 'Sueldo', kind: CategoryKind.income),
+        ]);
+
+        final added = await notifier.addSuggestedIncomeCategories();
+
+        expect(added, incomeDefaults.length - 1);
+        expect(created, isNot(contains('Sueldo')));
+      });
+
+      test(
+        'stores the repository-returned categories, not fabricated ones',
+        () async {
+          // Ids/householdId of the mock deliberately differ from the seeded state
+          // and from 1, so a regressed controller (synthetic ids/hardcoded
+          // householdId) cannot pass.
+          final nextId = <String, int>{
+            for (final (i, name) in incomeDefaults.indexed) name: 10 + i,
+          };
+          final c = makeCrud(
+            onCreate: (name) => Success(
+              makeCategory(
+                id: nextId[name]!,
+                name: name,
+                householdId: 7,
+                kind: CategoryKind.income,
+              ),
+            ),
+          );
+          addTearDown(c.dispose);
+
+          // Keep the autoDispose provider alive so build()'s _loadCategories
+          // is not re-scheduled at the next read; let it settle, then seed.
+          final sub = c.listen(categoryControllerProvider, (_, _) {});
+          addTearDown(sub.close);
+          await _drain();
+          final notifier = c.read(categoryControllerProvider.notifier);
+          notifier.state = AsyncData<List<Category>>([
+            makeCategory(id: 5, name: 'Vieja A', householdId: 2),
+            makeCategory(id: 6, name: 'Vieja B', householdId: 2),
+            makeCategory(id: 7, name: 'Vieja C', householdId: 2),
+          ]);
+
+          final added = await notifier.addSuggestedIncomeCategories();
+
+          expect(added, incomeDefaults.length);
+          final state = notifier.state.value!;
+          expect(state, hasLength(3 + incomeDefaults.length));
+          expect(state.map((c) => c.id).toList(), [
+            5,
+            6,
+            7,
+            ...incomeDefaults.map((n) => nextId[n]!),
+          ]);
+          final createdInState = state.where((c) => c.id >= 10).toList();
+          expect(createdInState, hasLength(incomeDefaults.length));
+          expect(createdInState.every((c) => c.householdId == 7), isTrue);
+          expect(createdInState.map((c) => c.name), incomeDefaults);
+          // The seeded categories survive untouched.
+          final keptInState = state.where((c) => c.id <= 7).toList();
+          expect(keptInState, hasLength(3));
+          expect(keptInState.every((c) => c.householdId == 2), isTrue);
+        },
+      );
+
+      test('is idempotent across two consecutive calls', () async {
+        final created = <String>[];
+        final c = makeCrud(
+          onCreate: (name) {
+            created.add(name);
+            return Success(
+              makeCategory(
+                id: created.length,
+                name: name,
+                kind: CategoryKind.income,
+              ),
+            );
+          },
+        );
+        addTearDown(c.dispose);
+
+        final notifier = c.read(categoryControllerProvider.notifier);
+        await notifier.addSuggestedIncomeCategories();
+        final insertedAfterFirst = created.length;
+        final second = await notifier.addSuggestedIncomeCategories();
+
+        expect(second, 0);
+        expect(created, hasLength(insertedAfterFirst));
+      });
     });
   });
 }

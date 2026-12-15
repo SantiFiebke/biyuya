@@ -20,7 +20,10 @@ class HomeDerived {
   final double monthlyTotal;
   final List<Expense> recentSorted;
   final Set<int> duplicateIds;
+
+  /// Proyección run-rate del gasto ([monthlyTotal]) al fin del mes.
   final double projectedMonthEnd;
+
   final int daysLeft;
 }
 
@@ -54,10 +57,7 @@ HomeDerived homeDerived(Ref ref) {
   ).day;
   final daysLeft = daysInMonth - referenceDate.day;
 
-  final projectedMonthEnd = _project(
-    daysLeft >= 0 ? monthlyTotal : 0,
-    referenceDate,
-  );
+  final projectedMonthEnd = _project(monthlyTotal, referenceDate);
 
   return HomeDerived(
     monthlyTotal: monthlyTotal,
@@ -68,6 +68,7 @@ HomeDerived homeDerived(Ref ref) {
   );
 }
 
+/// Proyección run-rate del gasto al fin del mes (nunca negativa).
 double _project(double spentSoFar, DateTime referenceDate) {
   if (spentSoFar <= 0) {
     return 0;

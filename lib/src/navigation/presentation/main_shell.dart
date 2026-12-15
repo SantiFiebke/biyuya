@@ -42,9 +42,9 @@ class MainShell extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (isMedium || !isCompact)
+                  if (!isCompact)
                     Padding(
-                      padding: EdgeInsets.only(
+                      padding: EdgeInsetsDirectional.only(
                         top: MediaQuery.paddingOf(context).top,
                         bottom: isMedium ? 16 : 0,
                       ),

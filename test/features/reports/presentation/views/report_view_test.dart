@@ -7,6 +7,10 @@ import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/provider/categories_provider.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
+import 'package:biyuya/src/features/projects/provider/project_repository_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_sync_providers.dart';
 import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
@@ -14,7 +18,10 @@ import 'package:biyuya/src/features/reports/domain/repositories/report_repositor
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/views/report_view.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/budget_progress_section.dart';
+import 'package:biyuya/src/features/reports/presentation/widgets/goals_section.dart';
+import 'package:biyuya/src/features/reports/presentation/widgets/income_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/insights_section.dart';
+import 'package:biyuya/src/features/reports/presentation/widgets/weekly_tracking_section.dart';
 import 'package:biyuya/src/features/reports/provider/report_repository_provider.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +76,7 @@ const _testReport = MonthlyReport(
 
 void main() {
   late MockReportRepository mockRepo;
+  late MockProjectRepository mockProjectRepo;
 
   final theme = MaterialTheme(ThemeData().textTheme).light();
 
@@ -93,6 +101,15 @@ void main() {
 
   setUp(() {
     mockRepo = MockReportRepository();
+    mockProjectRepo = MockProjectRepository();
+    when(
+      () => mockProjectRepo.getProjects(householdId: any(named: 'householdId')),
+    ).thenAnswer((_) async => const Success(<Project>[]));
+    when(
+      () => mockProjectRepo.getContributions(
+        householdId: any(named: 'householdId'),
+      ),
+    ).thenAnswer((_) async => const Success(<ProjectContribution>[]));
     when(
       () => mockRepo.getMonthlyReport(
         householdId: any(named: 'householdId'),
@@ -109,6 +126,12 @@ void main() {
     // ReportController resolves categories via categoriesProvider; stub it so
     // the real Supabase-backed repository is never touched.
     categoriesProvider.overrideWith((ref) async => const <Category>[]),
+    // GoalsReportSection reads the project repository + pending outbox; stub
+    // both so the empty "Metas" report never reaches Supabase/SharedPreferences.
+    projectRepositoryProvider.overrideWithValue(mockProjectRepo),
+    pendingContributionStoreProvider.overrideWithValue(
+      FakePendingContributionStore(),
+    ),
   ];
 
   Future<void> pumpReport(WidgetTester tester) async {
@@ -178,6 +201,124 @@ void main() {
         ),
       );
       expect(amountText.amount, 1000);
+    });
+
+    testWidgets('shows Ingresos del mes with total and breakdown', (
+      tester,
+    ) async {
+      stubReport(
+        makeReport(
+          incomeTotal: 5000,
+          incomeBreakdowns: const [
+            CategoryBreakdown(
+              categoryId: 2,
+              categoryName: 'Sueldo',
+              amount: 5000,
+              percentage: 100,
+              categoryColor: '#00BCD4',
+              categoryIcon: '63046',
+              isExpense: false,
+            ),
+          ],
+        ),
+      );
+
+      await pumpReport(tester);
+
+      expect(find.text('Ingresos del mes'), findsOneWidget);
+      expect(find.byType(IncomeSection), findsOneWidget);
+      expect(find.text('Sueldo'), findsOneWidget);
+      expect(find.text('100.0%'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(IncomeSection),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AmountText && widget.amount == 5000,
+          ),
+        ),
+        findsNWidgets(2),
+      );
+      expect(find.text('Sin ingresos este mes'), findsNothing);
+    });
+
+    testWidgets('shows Sin ingresos este mes when the month has no incomes', (
+      tester,
+    ) async {
+      await pumpReport(tester);
+
+      expect(find.text('Ingresos del mes'), findsOneWidget);
+      expect(find.text('Sin ingresos este mes'), findsOneWidget);
+    });
+
+    testWidgets('shows Neto del mes with the positive net amount', (
+      tester,
+    ) async {
+      stubReport(makeReport(incomeTotal: 5000));
+
+      await pumpReport(tester);
+
+      expect(find.text('Neto del mes'), findsOneWidget);
+
+      // net = 5000 - 1000
+      final netText = tester.widget<AmountText>(
+        find.descendant(
+          of: find.byType(IncomeSection),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AmountText && widget.amount == 4000,
+          ),
+        ),
+      );
+      expect(netText.showSign, isFalse);
+      expect(netText.color, theme.colorScheme.onSurface);
+    });
+
+    testWidgets('Neto del mes is negative and error-colored when expenses '
+        'exceed incomes', (tester) async {
+      stubReport(makeReport(total: 5000, incomeTotal: 1000));
+
+      await pumpReport(tester);
+
+      expect(find.text('Neto del mes'), findsOneWidget);
+
+      // net = 1000 - 5000
+      final netText = tester.widget<AmountText>(
+        find.descendant(
+          of: find.byType(IncomeSection),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AmountText && widget.amount == -4000,
+          ),
+        ),
+      );
+      expect(netText.showSign, isTrue);
+      expect(netText.color, theme.colorScheme.error);
+    });
+
+    testWidgets('income section sits between weekly and goals sections', (
+      tester,
+    ) async {
+      when(
+        () => mockRepo.getWeeklyReport(
+          householdId: any(named: 'householdId'),
+          weekStart: any(named: 'weekStart'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer((_) async => Success(makeWeeklyReport()));
+
+      await pumpReport(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(WeeklyTrackingSection), findsOneWidget);
+      expect(find.byType(IncomeSection), findsOneWidget);
+      expect(find.byType(GoalsReportSection), findsOneWidget);
+      expect(find.text('Metas'), findsOneWidget);
+
+      final weeklyY = tester.getTopLeft(find.byType(WeeklyTrackingSection)).dy;
+      final incomeY = tester.getTopLeft(find.byType(IncomeSection)).dy;
+      final goalsY = tester.getTopLeft(find.byType(GoalsReportSection)).dy;
+
+      expect(weeklyY, lessThan(incomeY));
+      expect(incomeY, lessThan(goalsY));
     });
 
     testWidgets('shows ReportSkeleton when loading', (tester) async {
@@ -382,13 +523,13 @@ void main() {
     testWidgets('non-expense breakdown renders chip last, no percentage', (
       tester,
     ) async {
-      // Ahorro (no gasto) con monto MAYOR que Food: igual va al final.
+      // Ingreso (no gasto) con monto MAYOR que Food: igual va al final.
       stubReport(
         makeReport(
           categoryBreakdowns: [
             const CategoryBreakdown(
               categoryId: 2,
-              categoryName: 'Ahorro',
+              categoryName: 'Sueldo',
               amount: 900,
               percentage: 90,
               budgetAmount: 1000,
@@ -412,7 +553,7 @@ void main() {
       final names = tester
           .widgetList<CategoryBreakdownTile>(find.byType(CategoryBreakdownTile))
           .map((tile) => tile.breakdown.categoryName);
-      expect(names, ['Food', 'Ahorro']);
+      expect(names, ['Food', 'Sueldo']);
     });
 
     testWidgets('ReportContent forwards onInsightTap to InsightCard tap', (

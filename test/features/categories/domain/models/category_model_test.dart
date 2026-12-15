@@ -1,3 +1,4 @@
+import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/domain/models/category_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -93,6 +94,106 @@ void main() {
 
       expect(model.id, 9999999999);
       expect(model.householdId, 8888888888);
+    });
+  });
+
+  group('CategoryModel.fromJson kind resolution', () {
+    final baseJson = <String, dynamic>{
+      'id': 7,
+      'name': 'Test',
+      'color': null,
+      'icon': null,
+      'household_id': 42,
+      'created_at': '2025-01-01T00:00:00.000Z',
+    };
+
+    test('parses an explicit kind', () {
+      expect(
+        CategoryModel.fromJson({...baseJson, 'kind': 'income'}).kind,
+        CategoryKind.income,
+      );
+      expect(
+        CategoryModel.fromJson({...baseJson, 'kind': 'expense'}).kind,
+        CategoryKind.expense,
+      );
+    });
+
+    test('unknown/empty kind falls back to expense', () {
+      expect(
+        CategoryModel.fromJson({...baseJson, 'kind': 'weird'}).kind,
+        CategoryKind.expense,
+      );
+      expect(
+        CategoryModel.fromJson({...baseJson, 'kind': ''}).kind,
+        CategoryKind.expense,
+      );
+    });
+
+    test('missing kind ignores legacy is_expense and resolves to expense', () {
+      expect(
+        CategoryModel.fromJson({...baseJson, 'is_expense': false}).kind,
+        CategoryKind.expense,
+      );
+      expect(
+        CategoryModel.fromJson({...baseJson, 'is_expense': true}).kind,
+        CategoryKind.expense,
+      );
+      expect(CategoryModel.fromJson(baseJson).kind, CategoryKind.expense);
+    });
+
+    test('explicit kind wins over legacy is_expense', () {
+      // A row can carry both columns during/after migration.
+      expect(
+        CategoryModel.fromJson({
+          ...baseJson,
+          'kind': 'income',
+          'is_expense': false,
+        }).kind,
+        CategoryKind.income,
+      );
+    });
+  });
+
+  group('CategoryModel.toJson kind', () {
+    test('includes kind and never legacy is_expense', () {
+      final model = CategoryModel(
+        id: 10,
+        name: 'Test',
+        householdId: 1,
+        createdAt: DateTime(2025),
+        kind: CategoryKind.income,
+      );
+
+      final json = model.toJson();
+
+      expect(json['kind'], 'income');
+      expect(json.containsKey('is_expense'), isFalse);
+    });
+
+    test('kind null serializes as null (DB default applies)', () {
+      final model = CategoryModel(
+        id: 11,
+        name: 'Legacy',
+        householdId: 1,
+        createdAt: DateTime(2025),
+      );
+
+      expect(model.toJson()['kind'], isNull);
+    });
+
+    test('fromJson → toJson round-trip keeps the kind', () {
+      final model = CategoryModel.fromJson(const <String, dynamic>{
+        'id': 5,
+        'name': 'Sueldo',
+        'color': null,
+        'icon': null,
+        'household_id': 3,
+        'created_at': '2025-07-10T08:00:00.000Z',
+        'kind': 'income',
+      });
+
+      expect(model.toJson()['kind'], 'income');
+      expect(model.kind, CategoryKind.income);
     });
   });
 

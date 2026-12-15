@@ -28,7 +28,7 @@ abstract interface class CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   });
 
   /// Actualiza una categoría existente
@@ -38,7 +38,7 @@ abstract interface class CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   });
 
   /// Elimina una categoría

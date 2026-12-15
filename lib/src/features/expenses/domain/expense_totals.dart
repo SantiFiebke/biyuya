@@ -3,15 +3,15 @@ import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 
 /// Pure helpers for summing only "countable" expenses.
 ///
-/// A category with [Category.isExpense] == false (income/transfer style) makes
-/// its expenses non-countable: they are excluded from totals.
+/// A category with [Category.kind] == income is excluded from expense totals.
+/// Null or absent kind ⇒ treated as expense (included).
 /// No Flutter dependencies — safe for domain use and unit tests.
 
 /// Ids of categories that must be excluded from expense totals.
 Set<int> excludedCategoryIds(Iterable<Category> categories) {
   return {
     for (final category in categories)
-      if (!category.isExpense) category.id,
+      if (category.kind == CategoryKind.income) category.id,
   };
 }
 

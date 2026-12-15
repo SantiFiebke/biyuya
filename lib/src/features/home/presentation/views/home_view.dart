@@ -19,6 +19,7 @@ import 'package:biyuya/src/features/expenses/presentation/controllers/expense_co
 import 'package:biyuya/src/features/home/presentation/providers/home_derived_provider.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/edit_household_dialog.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/first_steps_checklist.dart';
+import 'package:biyuya/src/features/home/presentation/widgets/home_goals_card.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/invite_code_sheet.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/month_projection_card.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
@@ -161,7 +162,7 @@ class _HomeContent extends ConsumerWidget {
               onDismiss: onDismissFirstSteps,
             ),
           ),
-        // 2. Month projection (signal from monthly total, no providers)
+        // 2. Month projection (gasto run-rate, no providers)
         if (showMonthProjection)
           SliverToBoxAdapter(
             child: MonthProjectionCard(
@@ -171,6 +172,8 @@ class _HomeContent extends ConsumerWidget {
           ),
         // 3. Quick actions
         const SliverToBoxAdapter(child: _QuickActions()),
+        // 3b. Mis metas (se oculta sola si no hay metas activas / sin datos)
+        const SliverToBoxAdapter(child: HomeGoalsCard()),
         // 4. Section header
         const SliverToBoxAdapter(child: _SectionHeader()),
         // 5. Expense list / empty / skeleton
@@ -246,21 +249,31 @@ class _BalanceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Label
-            Text(
-              'Gastado este mes',
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: cs.onPrimary.withValues(alpha: 0.8),
-              ),
-            ),
-            const SizedBox(height: 4),
-            // Amount
-            AmountText(
-              amount: monthlyTotal,
-              color: cs.onPrimary,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: cs.onPrimary,
-                fontWeight: FontWeight.bold,
+            Semantics(
+              label:
+                  'Gastado este mes: '
+                  '${AmountText.formatAmount(monthlyTotal)}',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Gastado este mes',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: cs.onPrimary.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  AmountText(
+                    amount: monthlyTotal,
+                    color: cs.onPrimary,
+                    style: theme.textTheme.headlineLarge?.copyWith(
+                      color: cs.onPrimary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),

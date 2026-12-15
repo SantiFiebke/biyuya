@@ -1,5 +1,6 @@
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/duplicate_warning_badge.dart';
 import 'package:biyuya/src/core/presentation/widgets/pending_badge.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
@@ -13,6 +14,7 @@ import 'package:biyuya/src/features/expenses/presentation/controllers/expense_co
 import 'package:biyuya/src/features/home/presentation/views/home_view.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/first_steps_checklist.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/month_projection_card.dart';
+import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,6 +75,10 @@ List<Override> _baseOverrides({
     ),
     // Bypasses SettingsController.build() _load (hits Supabase otherwise).
     settingsControllerProvider.overrideWithValue(AsyncData(settings)),
+    // HomeGoalsCard watches it: without an override it hits Supabase/prefs.
+    projectsOverviewProvider.overrideWithValue(
+      const AsyncData<List<ProjectOverview>>([]),
+    ),
   ];
 }
 
@@ -101,13 +107,86 @@ void main() {
       expect(find.text('Biyuya - Cuentas claras'), findsOneWidget);
     });
 
-    testWidgets('balance card shows monthly label and amount', (tester) async {
-      final expenses = [makeExpense(date: DateTime.now())];
+    testWidgets('balance card shows "Gastado este mes" with expenses only', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final expenses = [makeExpense(amount: 100, date: now)];
+      final categories = [
+        makeCategory(name: 'Food', kind: CategoryKind.expense),
+      ];
 
-      await _pumpHome(tester, overrides: _baseOverrides(expenses: expenses));
+      await _pumpHome(
+        tester,
+        overrides: _baseOverrides(expenses: expenses, categories: categories),
+      );
 
       expect(find.text('Gastado este mes'), findsOneWidget);
-      expect(find.textContaining('100,00', findRichText: true), findsWidgets);
+
+      final balanceCard = find.byType(Card).first;
+      expect(
+        find.descendant(
+          of: balanceCard,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AmountText && widget.amount == 100,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Income / net moved to Reportes: the home card must not show them.
+      expect(
+        find.descendant(of: balanceCard, matching: find.text('Ingresos')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: balanceCard, matching: find.text('Neto')),
+        findsNothing,
+      );
+      expect(find.text('Neto'), findsNothing);
+    });
+
+    testWidgets('balance card shows 0 when there are no expenses', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+
+      expect(find.text('Gastado este mes'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Card).first,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AmountText && widget.amount == 0,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('month projection follows the spend run-rate, never negative', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+      final expenses = [makeExpense(amount: 500, date: now)];
+
+      await _pumpHome(
+        tester,
+        overrides: _baseOverrides(
+          expenses: expenses,
+          settings: const UserSettings(monthProjectionEnabled: true),
+        ),
+      );
+
+      final projection = tester.widget<AmountText>(
+        find.descendant(
+          of: find.byType(MonthProjectionCard),
+          matching: find.byType(AmountText),
+        ),
+      );
+      expect(projection.amount, closeTo(500 / now.day * daysInMonth, 0.001));
+      expect(projection.amount, greaterThan(0));
+      expect(projection.showSign, isFalse);
     });
 
     testWidgets('renders month projection card when enabled', (tester) async {

@@ -147,7 +147,8 @@ void main() {
     });
 
     test('breakdowns with isExpense false are ignored', () {
-      // Ahorro calificaría (+32%) pero no es gasto → fuera.
+      // Categoría de ingreso llamada 'Ahorro': calificaría (+32%) pero no es
+      // gasto → fuera.
       final report = buildReport([
         breakdown(
           categoryId: 1,

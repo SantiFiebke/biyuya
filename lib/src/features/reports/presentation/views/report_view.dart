@@ -10,13 +10,13 @@ import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.d
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
-import 'package:biyuya/src/features/reports/presentation/controllers/savings_report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/weekly_report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/budget_progress_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/category_expenses_sheet.dart';
+import 'package:biyuya/src/features/reports/presentation/widgets/goals_section.dart';
+import 'package:biyuya/src/features/reports/presentation/widgets/income_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/insight_comparison_sheet.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/insights_section.dart';
-import 'package:biyuya/src/features/reports/presentation/widgets/savings_section.dart';
 import 'package:biyuya/src/features/reports/presentation/widgets/weekly_tracking_section.dart';
 import 'package:biyuya/src/navigation/domain/service/navigator_service.dart';
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
@@ -59,9 +59,6 @@ class ReportView extends ConsumerWidget {
         state.whenOrNull(error: (error, _) => showError(error));
       })
       ..listen(weeklyReportControllerProvider, (_, state) {
-        state.whenOrNull(error: (error, _) => showError(error));
-      })
-      ..listen(savingsReportControllerProvider, (_, state) {
         state.whenOrNull(error: (error, _) => showError(error));
       });
 
@@ -189,7 +186,9 @@ class ReportContent extends StatelessWidget {
           const SizedBox(height: 24),
           const WeeklyReportSection(),
           const SizedBox(height: 24),
-          const SavingsReportSection(),
+          const IncomeReportSection(),
+          const SizedBox(height: 24),
+          const GoalsReportSection(),
         ],
       ),
     );
@@ -220,32 +219,6 @@ class WeeklyReportSection extends ConsumerWidget {
           onPreviousWeek: controller.previousWeek,
           onNextWeek: controller.canGoNext ? controller.nextWeek : null,
         );
-      },
-      // Mantiene el reporte anterior visible durante reload/refresh.
-      skipLoadingOnReload: true,
-      skipLoadingOnRefresh: true,
-    );
-  }
-}
-
-/// Sección de ahorro ligada a su controller. Mismo manejo de `AsyncValue`
-/// que [WeeklyReportSection].
-class SavingsReportSection extends ConsumerWidget {
-  const SavingsReportSection({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final asyncSavings = ref.watch(savingsReportControllerProvider);
-
-    return asyncSavings.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
-      data: (state) {
-        final report = state.report;
-        if (report == null) {
-          return const SizedBox.shrink();
-        }
-        return SavingsSection(report: report);
       },
       // Mantiene el reporte anterior visible durante reload/refresh.
       skipLoadingOnReload: true,

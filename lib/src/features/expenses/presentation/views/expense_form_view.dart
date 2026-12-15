@@ -65,7 +65,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   }
 
   Future<void> _handleCreateCategory(BuildContext ctx, WidgetRef r) async {
-    final newId = await showCreateCategorySheet(ctx, r);
+    final newId = await showCreateCategorySheet(context: ctx, ref: r);
     if (mounted) {
       setState(() => _selectedCategoryId = newId);
     }
@@ -284,6 +284,7 @@ class _CategoryCard extends StatelessWidget {
           selectedCategoryId: selectedCategoryId,
           enabled: enabled,
           onChanged: onChanged,
+          kindFilter: const {CategoryKind.expense},
         ),
       ),
     );

@@ -1,6 +1,5 @@
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
-import 'package:biyuya/src/features/categories/domain/models/category_model.dart';
 import 'package:biyuya/src/features/expenses/domain/debt_settlement.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/expense_totals.dart';
@@ -13,6 +12,7 @@ final _groceries = Category(
   name: 'Groceries',
   householdId: 42,
   createdAt: _createdAt,
+  kind: CategoryKind.expense,
 );
 
 final _transport = Category(
@@ -20,14 +20,22 @@ final _transport = Category(
   name: 'Transport',
   householdId: 42,
   createdAt: _createdAt,
+  kind: CategoryKind.expense,
 );
 
-final _ahorro = Category(
-  id: 99,
-  name: 'Ahorro',
+final _sueldo = Category(
+  id: 3,
+  name: 'Sueldo',
   householdId: 42,
   createdAt: _createdAt,
-  isExpense: false,
+  kind: CategoryKind.income,
+);
+
+final _legacy = Category(
+  id: 4,
+  name: 'Legacy',
+  householdId: 42,
+  createdAt: _createdAt,
 );
 
 Expense _expense({
@@ -54,26 +62,36 @@ const _beto = UserProfile(id: 'b', name: 'Beto', lastName: 'Gomez');
 
 void main() {
   group('excludedCategoryIds', () {
-    test('collects only categories with isExpense=false', () {
+    test('excludes income categories by kind', () {
+      final ids = excludedCategoryIds([_groceries, _transport, _sueldo]);
+
+      expect(ids, {3});
+    });
+
+    test('kind == expense is never excluded', () {
+      expect(excludedCategoryIds([_groceries, _transport]), isEmpty);
+    });
+
+    test('kind == null is never excluded (treated as expense)', () {
+      // Legacy rows/cache without `kind` must stay countable.
+      expect(excludedCategoryIds([_legacy]), isEmpty);
+    });
+
+    test('mixed kinds: excluded set is exactly the income ids', () {
       final ids = excludedCategoryIds([
+        _legacy,
         _groceries,
-        _transport,
-        _ahorro,
+        _sueldo,
         Category(
-          id: 5,
-          name: 'Salary',
+          id: 7,
+          name: 'Otro ingreso',
           householdId: 42,
           createdAt: _createdAt,
-          isExpense: false,
+          kind: CategoryKind.income,
         ),
       ]);
 
-      expect(ids, {99, 5});
-    });
-
-    test('default isExpense=true is never excluded', () {
-      // No isExpense argument -> defaults to true.
-      expect(excludedCategoryIds([_groceries, _transport]), isEmpty);
+      expect(ids, {3, 7});
     });
   });
 
@@ -82,74 +100,78 @@ void main() {
       final expenses = [
         _expense(id: 1, amount: 100, categoryId: 1),
         _expense(id: 2, amount: 50, categoryId: 2),
-        _expense(id: 3, amount: 999, categoryId: 99),
+        _expense(id: 3, amount: 999, categoryId: 3),
         _expense(id: 4, amount: 25.5, categoryId: 1),
       ];
 
-      expect(sumCountableExpenses(expenses, {99}), 175.5);
+      expect(sumCountableExpenses(expenses, {3}), 175.5);
       // Without exclusion everything counts.
       expect(sumCountableExpenses(expenses, const {}), 1174.5);
+    });
+
+    test('income-kind categories are excluded from expense totals', () {
+      final expenses = [
+        _expense(id: 1, amount: 100, categoryId: 1),
+        // Should not happen in practice, but an expense row in an income
+        // category must never inflate the expense total.
+        _expense(id: 2, amount: 5000, categoryId: 3),
+      ];
+
+      expect(sumCountableExpenses(expenses, {3}), 100);
+    });
+
+    test('kind == null categories count like plain expenses', () {
+      final expenses = [
+        _expense(id: 1, amount: 100, categoryId: 1),
+        _expense(id: 2, amount: 40, categoryId: 4),
+      ];
+
+      expect(
+        sumCountableExpenses(
+          expenses,
+          excludedCategoryIds([_groceries, _legacy]),
+        ),
+        140,
+      );
     });
   });
 
   group('sumCountableBy', () {
-    test('excludes Ahorro amounts when categories passed directly', () {
+    test('excludes income amounts when categories passed directly', () {
       final expenses = [
         _expense(id: 1, amount: 100, categoryId: 1),
-        _expense(id: 2, amount: 500, categoryId: 99),
+        _expense(id: 2, amount: 500, categoryId: 3),
         _expense(id: 3, amount: 40, categoryId: 2),
       ];
 
-      expect(sumCountableBy(expenses, [_groceries, _transport, _ahorro]), 140);
-    });
-  });
-
-  group('CategoryModel.is_expense', () {
-    final baseJson = <String, dynamic>{
-      'id': 7,
-      'name': 'Ahorro',
-      'color': null,
-      'icon': null,
-      'household_id': 42,
-      'created_at': '2025-01-01T00:00:00.000Z',
-    };
-
-    test('is_expense=false -> isExpense false', () {
-      final model = CategoryModel.fromJson({...baseJson, 'is_expense': false});
-      expect(model.isExpense, isFalse);
+      expect(sumCountableBy(expenses, [_groceries, _transport, _sueldo]), 140);
     });
 
-    test('missing is_expense defaults to true', () {
-      final model = CategoryModel.fromJson(baseJson);
-      expect(model.isExpense, isTrue);
-    });
+    test(
+      'regression: all-expense categories give the same total as before kind',
+      () {
+        // Expense-only households must keep the pre-migration totals
+        // (no kind field existed, everything counted).
+        final expenses = [
+          _expense(id: 1, amount: 100, categoryId: 1),
+          _expense(id: 2, amount: 50, categoryId: 2),
+          _expense(id: 3, amount: 25.5, categoryId: 1),
+        ];
 
-    test('round-trip via toJson preserves isExpense', () {
-      for (final value in [true, false]) {
-        final model = CategoryModel.fromJson({
-          ...baseJson,
-          'is_expense': value,
-        });
+        final withKinds = sumCountableBy(expenses, [_groceries, _transport]);
+        final withoutCategories = sumCountableExpenses(expenses, const {});
 
-        final json = model.toJson();
-        expect(json['is_expense'], value);
-
-        // toJson omits server-generated id/created_at; re-add for fromJson.
-        final roundTripped = CategoryModel.fromJson({
-          ...json,
-          'id': model.id,
-          'created_at': '2025-01-01T00:00:00.000Z',
-        });
-        expect(roundTripped.isExpense, value);
-      }
-    });
+        expect(withKinds, 175.5);
+        expect(withKinds, withoutCategories);
+      },
+    );
   });
 
   group('settleDebts excludedCategoryIds', () {
-    test('Ahorro expense not counted in balances/total', () {
+    test('income category expenses are not counted in balances/total', () {
       final expenses = [
         _expense(id: 1, amount: 100, categoryId: 1, userUuid: 'a'),
-        _expense(id: 2, amount: 500, categoryId: 99, userUuid: 'a'),
+        _expense(id: 2, amount: 500, categoryId: 3, userUuid: 'a'),
       ];
       const members = [_ana, _beto];
 
@@ -158,7 +180,7 @@ void main() {
         members: members,
         year: 2026,
         month: 9,
-        excludedCategoryIds: {99},
+        excludedCategoryIds: {3},
       );
       final withoutExclusion = settleDebts(
         expenses: expenses,

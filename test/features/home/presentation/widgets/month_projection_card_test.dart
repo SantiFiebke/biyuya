@@ -1,3 +1,4 @@
+import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/features/home/presentation/widgets/month_projection_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,6 +49,18 @@ void main() {
       await _pumpCard(tester, projectedMonthEnd: 1000, daysLeft: 1);
 
       expect(find.text('1 día restante'), findsOneWidget);
+    });
+
+    testWidgets('positive projection renders without sign or error color', (
+      tester,
+    ) async {
+      await _pumpCard(tester, projectedMonthEnd: 18750, daysLeft: 6);
+
+      final amount = tester.widget<AmountText>(find.byType(AmountText));
+      expect(amount.amount, 18750);
+      // Gasto run-rate: nunca negativo, así que no lleva signo ni color error.
+      expect(amount.showSign, isFalse);
+      expect(amount.color, isNull);
     });
   });
 }

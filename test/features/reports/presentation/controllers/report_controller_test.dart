@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
-import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/domain/repositories/category_repository_base.dart';
 import 'package:biyuya/src/features/categories/provider/category_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
 import 'package:biyuya/src/features/reports/data/repositories/report_repository_impl.dart';
+import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
 import 'package:biyuya/src/features/reports/domain/repositories/report_repository_base.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
@@ -381,7 +381,7 @@ void main() {
         overrides: [
           reportRepositoryProvider.overrideWith(
             (ref) =>
-                ReportRepositoryImpl(mockExpenseRepo, const CategoryCache()),
+                ReportRepositoryImpl(mockExpenseRepo, FakeIncomeRepository()),
           ),
           // categoriesProvider resolves categories through the category
           // repository; this is what feeds the real ReportRepositoryImpl.
@@ -423,6 +423,75 @@ void main() {
       final breakdown = state.value!.report!.categoryBreakdowns.single;
       expect(breakdown.categoryId, 1);
       expect(breakdown.budgetAmount, isNull);
+    });
+  });
+
+  group('ReportController income data', () {
+    test('exposes incomeTotal and derives net', () async {
+      when(
+        () => mockRepo.getMonthlyReport(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          makeReport(
+            total: 500,
+            incomeTotal: 1200,
+            incomeBreakdowns: [
+              const CategoryBreakdown(
+                categoryId: 9,
+                categoryName: 'Sueldo',
+                amount: 1200,
+                percentage: 100,
+                isExpense: false,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      container.listen(reportControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      final report = container.read(reportControllerProvider).value!.report!;
+      expect(report.incomeTotal, 1200);
+      expect(report.net, 700);
+      expect(report.incomeBreakdowns.single.categoryName, 'Sueldo');
+    });
+
+    test('income breakdown is not turned into a spend insight', () async {
+      when(
+        () => mockRepo.getMonthlyReport(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          makeReport(
+            incomeTotal: 5000,
+            incomeBreakdowns: [
+              const CategoryBreakdown(
+                categoryId: 9,
+                categoryName: 'Sueldo',
+                amount: 5000,
+                percentage: 100,
+                previousAmount: 1000,
+                isExpense: false,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      container.listen(reportControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      expect(container.read(reportControllerProvider).value!.insights, isEmpty);
     });
   });
 }

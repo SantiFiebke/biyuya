@@ -43,6 +43,19 @@ final _testCategories = [
   ),
 ];
 
+final List<Category> _mixedCategories = [
+  ..._testCategories,
+  Category(
+    id: 3,
+    name: 'Sueldo',
+    householdId: 1,
+    createdAt: DateTime(2025),
+    color: '#00BCD4',
+    icon: '63046',
+    kind: CategoryKind.income,
+  ),
+];
+
 List<Override> _baseOverrides() => [
   categoryControllerProvider.overrideWithValue(
     AsyncData<List<Category>>(_testCategories),
@@ -277,6 +290,35 @@ void main() {
       expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
       expect(find.text('Categoría'), findsOneWidget);
     });
+
+    testWidgets(
+      'dropdown shows only expense categories, never income categories',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ExpenseFormView(),
+            overrides: [
+              categoryControllerProvider.overrideWithValue(
+                AsyncData<List<Category>>(_mixedCategories),
+              ),
+              expenseControllerProvider.overrideWithValue(
+                const AsyncData<List<Expense>>([]),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(DropdownButtonFormField<int>));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Food'), findsOneWidget);
+        expect(find.text('Transport'), findsOneWidget);
+        // Income categories must never leak into the expense dropdown.
+        expect(find.text('Sueldo'), findsNothing);
+        expect(find.text('Crear nueva categoría'), findsOneWidget);
+      },
+    );
 
     testWidgets('shows date picker field', (tester) async {
       await tester.pumpWidget(
@@ -515,6 +557,35 @@ void main() {
 
       expect(dropdown(tester).initialValue, isNull);
     });
+
+    // Regression: `category_dropdown.dart:67` must resolve `value` against the
+    // FILTERED list. Before the guard, an id outside the visible kinds became
+    // `initialValue` and DropdownButtonFormField threw an assertion.
+    testWidgets(
+      'ignores initialCategoryId whose kind is filtered out of the dropdown',
+      (tester) async {
+        // id 3 is an income category; the expense dropdown lists only
+        // expense categories.
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ExpenseFormView(initialCategoryId: 3),
+            overrides: [
+              categoryControllerProvider.overrideWithValue(
+                AsyncData<List<Category>>(_mixedCategories),
+              ),
+              expenseControllerProvider.overrideWithValue(
+                const AsyncData<List<Expense>>([]),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(dropdown(tester).initialValue, isNull);
+        expect(find.text('Seleccionar categoría'), findsOneWidget);
+      },
+    );
 
     testWidgets('edit mode prefills category from expense', (tester) async {
       await tester.pumpWidget(

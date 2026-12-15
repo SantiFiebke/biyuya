@@ -53,7 +53,7 @@ class CategoryRepositoryImpl implements CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async {
     try {
       final data = await _client
@@ -64,7 +64,8 @@ class CategoryRepositoryImpl implements CategoryRepositoryBase {
             'icon': icon,
             'household_id': householdId,
             'budget_amount': budgetAmount,
-            'is_expense': isExpense,
+            // omit `kind` key when null → DB applies default/skips NOT NULL.
+            if (kind != null) 'kind': kind.toJson(),
           })
           .select()
           .single()
@@ -83,7 +84,7 @@ class CategoryRepositoryImpl implements CategoryRepositoryBase {
     String? color,
     String? icon,
     double? budgetAmount,
-    bool isExpense = true,
+    CategoryKind? kind,
   }) async {
     try {
       final data = await _client
@@ -93,7 +94,8 @@ class CategoryRepositoryImpl implements CategoryRepositoryBase {
             'color': color,
             'icon': icon,
             'budget_amount': budgetAmount,
-            'is_expense': isExpense,
+            // omit `kind` key when null → DB skips NOT NULL update.
+            if (kind != null) 'kind': kind.toJson(),
           })
           .eq('id', id)
           .select()

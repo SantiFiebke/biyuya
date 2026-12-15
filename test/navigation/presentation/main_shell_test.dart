@@ -32,6 +32,14 @@ GoRouter _buildRouter() => GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: '/projects',
+              builder: (_, _) => const Scaffold(body: Text('PROJECTS')),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: '/reports',
               builder: (_, _) => const Scaffold(body: Text('REPORTS')),
             ),
@@ -55,7 +63,7 @@ const _compact = Size(400, 800);
 const _medium = Size(800, 600);
 const _expanded = Size(1000, 800);
 
-const _labels = ['Inicio', 'Gastos', 'Reportes', 'Perfil'];
+const _labels = ['Inicio', 'Movimientos', 'Metas', 'Reportes', 'Perfil'];
 
 void main() {
   group('MainShell', () {
@@ -123,10 +131,20 @@ void main() {
     testWidgets('switches branch when a destination is tapped', (tester) async {
       await pumpShell(tester);
 
-      await tester.tap(find.text('Gastos'));
+      await tester.tap(find.text('Movimientos'));
       await tester.pumpAndSettle();
 
       expect(find.text('EXPENSES'), findsOneWidget);
+    });
+
+    testWidgets('"Metas" tab navigates to the projects branch', (tester) async {
+      await pumpShell(tester);
+
+      await tester.tap(find.text('Metas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PROJECTS'), findsOneWidget);
+      expect(find.text('HOME'), findsNothing);
     });
 
     testWidgets('switches back and forth across every branch', (tester) async {
@@ -139,6 +157,10 @@ void main() {
       await tester.tap(find.text('Perfil'));
       await tester.pumpAndSettle();
       expect(find.text('PROFILE'), findsOneWidget);
+
+      await tester.tap(find.text('Metas'));
+      await tester.pumpAndSettle();
+      expect(find.text('PROJECTS'), findsOneWidget);
 
       await tester.tap(find.text('Inicio'));
       await tester.pumpAndSettle();
