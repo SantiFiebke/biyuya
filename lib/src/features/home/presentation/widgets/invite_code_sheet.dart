@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class InviteCodeSheet extends StatelessWidget {
-  const InviteCodeSheet({required this.inviteCode, super.key});
+  const new({required this.inviteCode, super.key});
 
   final String inviteCode;
 
@@ -114,7 +114,7 @@ class InviteCodeSheet extends StatelessWidget {
 }
 
 class _Step extends StatelessWidget {
-  const _Step({required this.number, required this.text});
+  const new({required this.number, required this.text});
 
   final int number;
   final String text;

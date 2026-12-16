@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 /// gasto). La fila expone un único nodo de accesibilidad con el label
 /// direccional, la fecha y la nota.
 class ProjectEntryTile extends StatelessWidget {
-  const ProjectEntryTile({required this.entry, this.onTap, super.key});
+  const new({required this.entry, this.onTap, super.key});
 
   final ProjectContribution entry;
   final VoidCallback? onTap;

@@ -13,7 +13,7 @@ part 'projects_overview_provider.g.dart';
 
 /// Proyecto + su snapshot de avance, listo para la UI.
 class ProjectOverview extends Equatable {
-  const ProjectOverview({
+  const new({
     required this.project,
     required this.progress,
     this.progressUnavailable = false,

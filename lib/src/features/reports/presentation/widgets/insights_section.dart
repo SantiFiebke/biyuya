@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 /// Sección "Insights del mes". Dumb widget: sin providers, recibe la lista
 /// ya calculada.
 class InsightsSection extends StatelessWidget {
-  const InsightsSection({required this.insights, this.onInsightTap, super.key});
+  const new({required this.insights, this.onInsightTap, super.key});
 
   final List<Insight> insights;
   final void Function(Insight insight)? onInsightTap;
@@ -42,7 +42,7 @@ class InsightsSection extends StatelessWidget {
 }
 
 class InsightCard extends StatelessWidget {
-  const InsightCard({required this.insight, this.onTap, super.key});
+  const new({required this.insight, this.onTap, super.key});
 
   final Insight insight;
   final VoidCallback? onTap;

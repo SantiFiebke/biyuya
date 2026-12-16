@@ -6,7 +6,7 @@ import 'package:equatable/equatable.dart';
 
 /// One money transfer needed to square up the household for a month.
 class DebtTransfer extends Equatable {
-  const DebtTransfer({
+  const new({
     required this.fromUuid,
     required this.fromName,
     required this.toUuid,

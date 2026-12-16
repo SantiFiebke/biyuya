@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
 
 class IncomeModel extends Income {
-  const IncomeModel({
+  const new({
     required super.id,
     required super.amount,
     required super.date,
@@ -15,7 +15,7 @@ class IncomeModel extends Income {
     super.syncStatus,
   });
 
-  factory IncomeModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     final profiles = json['profiles'] as Map<String, dynamic>?;
 
     return IncomeModel(

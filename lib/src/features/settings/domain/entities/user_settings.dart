@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 class UserSettings extends Equatable {
-  const UserSettings({
+  const new({
     this.debtSettlementEnabled = false,
     this.monthProjectionEnabled = false,
     this.debtSettlementExplainerSeen = false,

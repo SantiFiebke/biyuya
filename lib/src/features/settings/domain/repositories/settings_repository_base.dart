@@ -4,7 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
 class SettingsFailure extends Equatable implements Failure {
-  const SettingsFailure(this.message);
+  const new(this.message);
   @override
   final String message;
 

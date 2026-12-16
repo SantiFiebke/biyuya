@@ -26,7 +26,7 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockIncomeRepository extends Mock implements IncomeRepositoryImpl {}
+class MockIncomeRepository extends Mock implements IncomeRepositoryImpl;
 
 /// Session with no signed-in user — `_userUuid` must resolve to null.
 class FakeNullAuthSessionController extends AuthSessionController {
@@ -36,7 +36,7 @@ class FakeNullAuthSessionController extends AuthSessionController {
 
 /// [IncomeSyncService] that logs `'flush'` before running the real flush.
 class OrderRecordingSyncService extends IncomeSyncService {
-  OrderRecordingSyncService(super._repository, super._store, this.log);
+  new(super._repository, super._store, this.log);
 
   final List<String> log;
 
@@ -49,7 +49,7 @@ class OrderRecordingSyncService extends IncomeSyncService {
 
 /// In-memory [PendingIncomeStore] — never touches SharedPreferences.
 class FakePendingIncomeStore extends PendingIncomeStore {
-  FakePendingIncomeStore([List<Income> initial = const []])
+  new([List<Income> initial = const []])
     : _items = [...initial];
 
   final List<Income> _items;
@@ -80,7 +80,7 @@ class FakePendingIncomeStore extends PendingIncomeStore {
 /// Outbox whose `load()` throws (e.g. SharedPreferences unavailable): the
 /// controller's `_kick` seam must surface it as AsyncError.
 class ThrowingPendingIncomeStore extends PendingIncomeStore {
-  const ThrowingPendingIncomeStore();
+  const new();
 
   @override
   Future<List<Income>> load() async => throw const FormatException('corrupto');

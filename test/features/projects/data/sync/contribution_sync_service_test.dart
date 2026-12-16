@@ -10,7 +10,7 @@ import 'package:multiple_result/multiple_result.dart';
 
 /// In-memory [PendingContributionStore] — no SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  FakePendingContributionStore([List<ProjectContribution> initial = const []])
+  new([List<ProjectContribution> initial = const []])
     : _items = [...initial];
 
   final List<ProjectContribution> _items;

@@ -17,7 +17,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 /// Lista de metas agrupada por lifecycle (activas → completadas → archivadas).
 class ProjectListView extends ConsumerStatefulWidget {
-  const ProjectListView({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<ProjectListView> createState() => _ProjectListViewState();
@@ -110,7 +110,7 @@ class _ProjectListViewState extends ConsumerState<ProjectListView> {
 
 /// Cuerpo scrolleable: hint de orden + tres secciones por lifecycle.
 class _ProjectsBody extends StatelessWidget {
-  const _ProjectsBody({
+  const new({
     required this.overviews,
     required this.archivedExpanded,
     required this.comparisonExpanded,
@@ -203,7 +203,7 @@ class _ProjectsBody extends StatelessWidget {
 
 /// SliverList lazy de cards (el orden ya viene resuelto por el provider).
 class _ProjectCards extends StatelessWidget {
-  const _ProjectCards({
+  const new({
     required this.overviews,
     required this.onOpen,
     required this.onAportar,
@@ -239,7 +239,7 @@ class _ProjectCards extends StatelessWidget {
 }
 
 class _SortHint extends StatelessWidget {
-  const _SortHint();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +258,7 @@ class _SortHint extends StatelessWidget {
 
 /// Skeleton del primer load: 4 cards falsos (Skeletonizer ignora sus taps).
 class _ProjectsLoading extends StatelessWidget {
-  const _ProjectsLoading();
+  const new();
 
   // Datos de relleno: el shimmer muestra la forma, no el contenido.
   static final _fakeProject = Project(

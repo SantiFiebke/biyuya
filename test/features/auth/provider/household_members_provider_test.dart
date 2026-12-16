@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:multiple_result/multiple_result.dart' as mr;
 
 class _FakeAuthRepository extends Fake implements AuthRepositoryBase {
-  _FakeAuthRepository(this._result);
+  new(this._result);
 
   final mr.Result<List<UserProfile>, AuthFailure> _result;
   int calls = 0;
@@ -27,7 +27,7 @@ class _FakeAuthRepository extends Fake implements AuthRepositoryBase {
 }
 
 class _FakeSession extends AuthSessionController {
-  _FakeSession(this._householdId);
+  new(this._householdId);
 
   final String? _householdId;
 

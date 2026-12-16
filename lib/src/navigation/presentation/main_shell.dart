@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 /// * Medium   (600–840): left rail
 /// * Expanded (≥840):  left drawer
 class MainShell extends StatelessWidget {
-  const MainShell({required this.navigationShell, super.key});
+  const new({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
 
@@ -74,7 +74,7 @@ class MainShell extends StatelessWidget {
 }
 
 class _NavVariant extends StatelessWidget {
-  const _NavVariant({
+  const new({
     required this.isMedium,
     required this.selectedIndex,
     required this.onNavigate,

@@ -43,7 +43,7 @@ const _monthNames = [
 ];
 
 class ReportView extends ConsumerWidget {
-  const ReportView({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,7 +126,7 @@ void _navigateToExpense(BuildContext context, NavigatorBase nav) {
 }
 
 class ReportContent extends StatelessWidget {
-  const ReportContent({
+  const new({
     required this.report,
     required this.insights,
     required this.sortedBreakdowns,
@@ -199,7 +199,7 @@ class ReportContent extends StatelessWidget {
 /// (loading/error → shrink, el error además snackbar en `ReportView`) para no
 /// tocar el skeleton/error del reporte mensual.
 class WeeklyReportSection extends ConsumerWidget {
-  const WeeklyReportSection({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -228,7 +228,7 @@ class WeeklyReportSection extends ConsumerWidget {
 }
 
 class MonthNavigator extends ConsumerWidget {
-  const MonthNavigator({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -260,7 +260,7 @@ class MonthNavigator extends ConsumerWidget {
 }
 
 class SummaryCard extends StatelessWidget {
-  const SummaryCard({
+  const new({
     required this.total,
     required this.previousTotal,
     required this.variation,
@@ -325,7 +325,7 @@ class SummaryCard extends StatelessWidget {
 }
 
 class CategoryBreakdownTile extends StatelessWidget {
-  const CategoryBreakdownTile({required this.breakdown, this.onTap, super.key});
+  const new({required this.breakdown, this.onTap, super.key});
 
   final CategoryBreakdown breakdown;
   final VoidCallback? onTap;
@@ -390,7 +390,7 @@ class CategoryBreakdownTile extends StatelessWidget {
 }
 
 class ReportSkeleton extends StatelessWidget {
-  const ReportSkeleton({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

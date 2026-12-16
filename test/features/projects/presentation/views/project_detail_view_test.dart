@@ -15,7 +15,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 import '../../../../helpers/test_helpers.dart';
 
 class _FakeProjectById extends ProjectById {
-  _FakeProjectById(this.project);
+  new(this.project);
 
   final Project? project;
 

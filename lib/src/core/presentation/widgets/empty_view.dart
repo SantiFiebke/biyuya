@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Empty state with illustration, title, optional message and CTA button.
 class EmptyView extends StatelessWidget {
-  const EmptyView({
+  const new({
     required this.title,
     this.message,
     this.actionLabel,

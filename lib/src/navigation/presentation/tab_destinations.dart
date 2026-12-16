@@ -32,7 +32,7 @@ const List<NavigationDestination> kTabDestinations = [
 // ── Bottom Navigation Bar (compact <600) ───────────────────────────────────
 
 class MainShellTabBar extends StatelessWidget {
-  const MainShellTabBar({
+  const new({
     required this.selectedIndex,
     required this.onDestinationSelected,
     super.key,
@@ -52,7 +52,7 @@ class MainShellTabBar extends StatelessWidget {
 // ── Navigation Rail (medium 600–840) ────────────────────────────────────────
 
 class MainShellTabRail extends StatelessWidget {
-  const MainShellTabRail({
+  const new({
     required this.selectedIndex,
     required this.onDestinationSelected,
     super.key,
@@ -79,7 +79,7 @@ class MainShellTabRail extends StatelessWidget {
 // ── Navigation Drawer (expanded ≥840) ───────────────────────────────────────
 
 class MainShellTabDrawer extends StatelessWidget {
-  const MainShellTabDrawer({
+  const new({
     required this.selectedIndex,
     required this.onDestinationSelected,
     super.key,

@@ -6,21 +6,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
-class _MockSupabaseClient extends Mock implements supabase.SupabaseClient {}
+class _MockSupabaseClient extends Mock implements supabase.SupabaseClient;
 
-class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder {}
+class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder;
 
 // One builder covers select/eq/order/insert/update/upsert/delete: every
 // chainable method returns this same mock, and the final `timeout` resolves.
 class _MockFilterBuilder extends Mock
-    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList> {}
+    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList>;
 
 // `.single()` / `.maybeSingle()` re-type the payload to a Map.
 class _MockSingleBuilder extends Mock
-    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>> {}
+    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>>;
 
 class _MockMaybeSingleBuilder extends Mock
-    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>?> {}
+    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>?>;
 
 Map<String, dynamic> _projectRow({
   int id = 1,

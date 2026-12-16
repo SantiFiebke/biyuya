@@ -3,7 +3,7 @@ import 'package:equatable/equatable.dart';
 enum IncomeSyncStatus { synced, pending, failed }
 
 class Income extends Equatable {
-  const Income({
+  const new({
     required this.id,
     required this.amount,
     required this.date,
@@ -17,7 +17,7 @@ class Income extends Equatable {
     this.syncStatus = IncomeSyncStatus.synced,
   });
 
-  factory Income.pending({
+  factory pending({
     required double amount,
     required DateTime date,
     required int householdId,

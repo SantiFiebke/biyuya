@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 
 class CategoryModel extends Category {
-  const CategoryModel({
+  const new({
     required super.id,
     required super.name,
     required super.householdId,
@@ -12,7 +12,7 @@ class CategoryModel extends Category {
     super.kind,
   });
 
-  factory CategoryModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     // `kind` ausente/desconocido ⇒ expense (nunca excluida de totales).
     final resolvedKind = _resolveKind(json['kind'] as String?);
 

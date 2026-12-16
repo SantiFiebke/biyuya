@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 /// Bottom sheet comparativo de un [Insight]: gastos del mes actual vs los
 /// del mes anterior en la misma categoría, con etiquetas `Nuevo`/`Grande`.
 class InsightComparisonSheet extends ConsumerWidget {
-  const InsightComparisonSheet({
+  const new({
     required this.insight,
     required this.year,
     required this.month,
@@ -78,7 +78,7 @@ class InsightComparisonSheet extends ConsumerWidget {
 }
 
 class _InsightComparisonContent extends StatelessWidget {
-  const _InsightComparisonContent({
+  const new({
     required this.insight,
     required this.current,
     required this.previous,
@@ -216,7 +216,7 @@ class _InsightComparisonContent extends StatelessWidget {
 
 /// Single expense row inside the comparison bottom sheet.
 class _ExpenseRow extends StatelessWidget {
-  const _ExpenseRow({required this.expense, required this.tags});
+  const new({required this.expense, required this.tags});
 
   final Expense expense;
   final Set<ExpenseDiffTag> tags;
@@ -262,7 +262,7 @@ class _ExpenseRow extends StatelessWidget {
 }
 
 class _InsightComparisonHeader extends StatelessWidget {
-  const _InsightComparisonHeader({required this.insight});
+  const new({required this.insight});
 
   final Insight insight;
 
@@ -344,7 +344,7 @@ class _InsightComparisonHeader extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.amount});
+  const new({required this.title, this.amount});
 
   final String title;
 
@@ -375,7 +375,7 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _DiffTagChip extends StatelessWidget {
-  const _DiffTagChip({required this.label});
+  const new({required this.label});
 
   final String label;
 

@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class OnboardingView extends ConsumerStatefulWidget {
-  const OnboardingView({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<OnboardingView> createState() => _OnboardingViewState();
@@ -135,7 +135,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
 }
 
 class _OnboardingOptions extends StatelessWidget {
-  const _OnboardingOptions({
+  const new({
     required this.selectedIndex,
     required this.isLoading,
     required this.onSelected,

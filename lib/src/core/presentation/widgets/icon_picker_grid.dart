@@ -38,7 +38,7 @@ const presetIconChoices = <IconData>[
 /// Dumb widget: icons, selection and the callback come from the caller.
 /// A `selectedIcon` outside [icons] is appended so it stays visible.
 class IconPickerGrid extends StatefulWidget {
-  const IconPickerGrid({
+  const new({
     required this.selectedIcon,
     required this.onIconSelected,
     this.icons,
@@ -162,7 +162,7 @@ class _IconPickerGridState extends State<IconPickerGrid> {
 }
 
 class _IconTile extends StatelessWidget {
-  const _IconTile({
+  const new({
     required this.icon,
     required this.isSelected,
     required this.onTap,

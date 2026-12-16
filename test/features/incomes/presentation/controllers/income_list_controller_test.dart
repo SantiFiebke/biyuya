@@ -18,11 +18,11 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockIncomeRepository extends Mock implements IncomeRepositoryImpl {}
+class MockIncomeRepository extends Mock implements IncomeRepositoryImpl;
 
 /// In-memory [PendingIncomeStore] — never touches SharedPreferences.
 class FakePendingIncomeStore extends PendingIncomeStore {
-  FakePendingIncomeStore([List<Income> initial = const []])
+  new([List<Income> initial = const []])
     : _items = [...initial];
 
   final List<Income> _items;
@@ -51,7 +51,7 @@ class FakePendingIncomeStore extends PendingIncomeStore {
 /// Outbox whose `load()` throws: `refresh()` is kicked unawaited, so the seam
 /// must expose the failure in `state.error` instead of swallowing it.
 class ThrowingPendingIncomeStore extends PendingIncomeStore {
-  const ThrowingPendingIncomeStore();
+  const new();
 
   @override
   Future<List<Income>> load() async => throw const FormatException('corrupto');
@@ -59,7 +59,7 @@ class ThrowingPendingIncomeStore extends PendingIncomeStore {
 
 /// Recorded arguments of one `getIncomesPage` call.
 class PageCall {
-  const PageCall({
+  const new({
     required this.householdId,
     required this.limit,
     required this.offset,

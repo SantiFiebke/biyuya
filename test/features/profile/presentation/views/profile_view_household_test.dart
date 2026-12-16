@@ -17,7 +17,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 import '../../../../helpers/test_helpers.dart';
 
 class _FakeSession extends AuthSessionController {
-  _FakeSession(this._profile);
+  new(this._profile);
 
   final UserProfile _profile;
   int leaveCalls = 0;

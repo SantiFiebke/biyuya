@@ -86,7 +86,7 @@ Future<void> main() async {
 }
 
 class MyApp extends ConsumerStatefulWidget {
-  const MyApp({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<MyApp> createState() => _MyAppState();

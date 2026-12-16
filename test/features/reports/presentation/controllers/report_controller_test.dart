@@ -18,11 +18,11 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockReportRepository extends Mock implements ReportRepositoryImpl {}
+class MockReportRepository extends Mock implements ReportRepositoryImpl;
 
-class MockExpenseRepository extends Mock implements ExpenseRepositoryBase {}
+class MockExpenseRepository extends Mock implements ExpenseRepositoryBase;
 
-class MockCategoryRepository extends Mock implements CategoryRepositoryBase {}
+class MockCategoryRepository extends Mock implements CategoryRepositoryBase;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

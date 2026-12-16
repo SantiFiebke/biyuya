@@ -18,7 +18,7 @@ enum ProjectCardVariant { active, completed, archived }
 /// archivadas (no se aporta a una meta archivada). Con `progressUnavailable`
 /// (los aportes no cargaron) los montos y el avance se muestran como '—'.
 class ProjectCard extends StatelessWidget {
-  const ProjectCard({
+  const new({
     required this.project,
     required this.progress,
     required this.onTap,
@@ -186,7 +186,7 @@ class ProjectCard extends StatelessWidget {
 
 /// Avatar + nombre/montos + porcentaje + acción rápida de aporte.
 class _ProjectCardHeader extends StatelessWidget {
-  const _ProjectCardHeader({
+  const new({
     required this.icon,
     required this.color,
     required this.name,
@@ -247,7 +247,7 @@ class _ProjectCardHeader extends StatelessWidget {
 
 /// Nombre del proyecto y línea 'Aportado de objetivo'.
 class _ProjectCardTitles extends StatelessWidget {
-  const _ProjectCardTitles({
+  const new({
     required this.name,
     required this.total,
     required this.target,

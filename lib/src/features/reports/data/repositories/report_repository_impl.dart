@@ -17,13 +17,13 @@ import 'package:multiple_result/multiple_result.dart';
 /// [ReportRepositoryImpl.getMonthlyReport], que la traduce al `Error` del
 /// reporte (evita 3 `Result.when` anidados).
 class _ReportFetchFailure implements Exception {
-  const _ReportFetchFailure(this.failure);
+  const new(this.failure);
 
   final ReportFailure failure;
 }
 
 class ReportRepositoryImpl implements ReportRepositoryBase {
-  const ReportRepositoryImpl(this._expenseRepository, this._incomeRepository);
+  const new(this._expenseRepository, this._incomeRepository);
 
   final ExpenseRepositoryBase _expenseRepository;
   final IncomeRepositoryBase _incomeRepository;

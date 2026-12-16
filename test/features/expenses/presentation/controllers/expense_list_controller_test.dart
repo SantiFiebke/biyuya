@@ -18,11 +18,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl {}
+class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl;
 
 /// In-memory [PendingExpenseStore] — never touches SharedPreferences.
 class FakePendingExpenseStore extends PendingExpenseStore {
-  FakePendingExpenseStore([List<Expense> initial = const []])
+  new([List<Expense> initial = const []])
     : _items = [...initial];
 
   final List<Expense> _items;
@@ -50,7 +50,7 @@ class FakePendingExpenseStore extends PendingExpenseStore {
 
 /// Recorded arguments of one `getExpensesPage` call.
 class PageCall {
-  const PageCall({
+  const new({
     required this.householdId,
     required this.limit,
     required this.offset,

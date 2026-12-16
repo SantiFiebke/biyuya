@@ -13,7 +13,7 @@ part 'income_list_controller.g.dart';
 
 /// Estado de la lista paginada de ingresos.
 class IncomeListState extends Equatable {
-  const IncomeListState({
+  const new({
     this.items = const <Income>[],
     this.hasMore = false,
     this.isLoadingMore = false,

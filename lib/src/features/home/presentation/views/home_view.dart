@@ -32,7 +32,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class HomeView extends ConsumerWidget {
-  const HomeView({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -117,7 +117,7 @@ class HomeView extends ConsumerWidget {
 // Home content (dumb widget — all data comes from parent)
 // ---------------------------------------------------------------------------
 class _HomeContent extends ConsumerWidget {
-  const _HomeContent({
+  const new({
     required this.expenses,
     required this.household,
     required this.homeDerived,
@@ -226,7 +226,7 @@ class _HomeContent extends ConsumerWidget {
 // 1. Balance card
 // ---------------------------------------------------------------------------
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({
+  const new({
     required this.monthlyTotal,
     required this.household,
     required this.onEditHousehold,
@@ -311,7 +311,7 @@ class _BalanceCard extends StatelessWidget {
 }
 
 class _HouseholdRow extends StatelessWidget {
-  const _HouseholdRow({
+  const new({
     required this.name,
     required this.inviteCode,
     required this.onInvite,
@@ -361,7 +361,7 @@ class _HouseholdRow extends StatelessWidget {
 // 2. Quick actions
 // ---------------------------------------------------------------------------
 class _QuickActions extends ConsumerWidget {
-  const _QuickActions();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -416,7 +416,7 @@ class _QuickActions extends ConsumerWidget {
 }
 
 class _QuickAction extends StatelessWidget {
-  const _QuickAction({
+  const new({
     required this.icon,
     required this.label,
     required this.backgroundColor,
@@ -462,7 +462,7 @@ class _QuickAction extends StatelessWidget {
 // 3. Section header
 // ---------------------------------------------------------------------------
 class _SectionHeader extends ConsumerWidget {
-  const _SectionHeader();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -496,7 +496,7 @@ class _SectionHeader extends ConsumerWidget {
 // 4. Expense item
 // ---------------------------------------------------------------------------
 class _ExpenseItem extends ConsumerWidget {
-  const _ExpenseItem({
+  const new({
     required this.expense,
     required this.category,
     required this.isDuplicate,
@@ -571,7 +571,7 @@ class _ExpenseItem extends ConsumerWidget {
 // Loading skeleton
 // ---------------------------------------------------------------------------
 class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -601,7 +601,7 @@ class _HomeSkeleton extends StatelessWidget {
 }
 
 class _SkeletonBox extends StatelessWidget {
-  const _SkeletonBox({required this.width, required this.height});
+  const new({required this.width, required this.height});
 
   final double width;
   final double height;

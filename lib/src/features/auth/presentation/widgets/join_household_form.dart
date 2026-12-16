@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class JoinHouseholdForm extends StatefulWidget {
-  const JoinHouseholdForm({
+  const new({
     required this.onSubmit,
     required this.isLoading,
     super.key,

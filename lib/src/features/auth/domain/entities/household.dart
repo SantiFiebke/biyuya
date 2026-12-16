@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 class Household extends Equatable {
-  const Household({
+  const new({
     required this.id,
     required this.name,
     required this.createdAt,

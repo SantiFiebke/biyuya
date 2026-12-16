@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _ThrowingProfile extends UserProfileModel {
-  const _ThrowingProfile() : super(id: 'x', name: 'x', lastName: 'x');
+  const new() : super(id: 'x', name: 'x', lastName: 'x');
 
   @override
   String get id => throw Exception('storage failure');

@@ -93,7 +93,7 @@ class _SuccessIncomeController extends IncomeController {
 /// Records the kind passed to `createCategory` and appends the new category
 /// to state (the bottom sheet reads it back to resolve the new id).
 class _RecordingCategoryController extends CategoryController {
-  _RecordingCategoryController(this._initial);
+  new(this._initial);
 
   final List<Category> _initial;
   CategoryKind? lastKind;

@@ -1,7 +1,7 @@
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 
 class UserProfileModel extends UserProfile {
-  const UserProfileModel({
+  const new({
     required super.id,
     required super.name,
     required super.lastName,
@@ -9,7 +9,7 @@ class UserProfileModel extends UserProfile {
     super.role,
   });
 
-  factory UserProfileModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     return UserProfileModel(
       id: json['id'] as String,
       name: json['name'] as String,

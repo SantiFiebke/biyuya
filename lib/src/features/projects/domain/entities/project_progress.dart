@@ -5,7 +5,7 @@ import 'package:equatable/equatable.dart';
 /// Ningún campo muta el lifecycle del proyecto: [isCompleted] es una
 /// sugerencia para la UI, no un cambio automático de `Project.status`.
 class ProjectProgress extends Equatable {
-  const ProjectProgress({
+  const new({
     required this.total,
     required this.progressPct,
     required this.monthlyAvgRate,

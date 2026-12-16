@@ -7,7 +7,7 @@ import 'package:logger/logger.dart';
 ///
 /// Plain class (no Riverpod annotation) so it can be injected.
 class ProfileCache {
-  const ProfileCache();
+  const new();
 
   static const _key = 'cached_profile';
 

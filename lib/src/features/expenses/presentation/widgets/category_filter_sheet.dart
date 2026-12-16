@@ -75,7 +75,7 @@ Future<void> showCategoryFilterSheet(
 
 /// Drag handle + title + close button.
 class _SheetHeader extends StatelessWidget {
-  const _SheetHeader();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +117,7 @@ class _SheetHeader extends StatelessWidget {
 
 /// Single selectable row: avatar, title, trailing check.
 class _FilterRow extends StatelessWidget {
-  const _FilterRow({
+  const new({
     required this.avatar,
     required this.title,
     required this.selected,

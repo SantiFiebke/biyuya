@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 /// Sección "Presupuestos". Dumb widget: recibe los desgloses por constructor
 /// y sólo renderiza los que tienen presupuesto cargado.
 class BudgetProgressSection extends StatelessWidget {
-  const BudgetProgressSection({required this.breakdowns, super.key});
+  const new({required this.breakdowns, super.key});
 
   final List<CategoryBreakdown> breakdowns;
 
@@ -49,7 +49,7 @@ class BudgetProgressSection extends StatelessWidget {
 /// Barra de progreso de una categoría: % usado, monto/presupuesto y
 /// disponible. El color sale del estado ok/warning/exceeded.
 class BudgetProgressRow extends StatelessWidget {
-  const BudgetProgressRow({required this.breakdown, super.key});
+  const new({required this.breakdown, super.key});
 
   final CategoryBreakdown breakdown;
 

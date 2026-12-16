@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Small pill marking an expense that is not synced yet.
 class PendingBadge extends StatelessWidget {
-  const PendingBadge({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

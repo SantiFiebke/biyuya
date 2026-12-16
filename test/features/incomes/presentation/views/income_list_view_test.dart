@@ -66,7 +66,7 @@ final List<Income> _testIncomes = [
 /// In-memory stand-in for the paginated controller: applies filters against
 /// the source list the way the server would.
 class _FakeIncomeListController extends IncomeListController {
-  _FakeIncomeListController(this._source);
+  new(this._source);
 
   final List<Income> _source;
   int? _categoryId;
@@ -135,7 +135,7 @@ class _FakeIncomeListController extends IncomeListController {
 }
 
 class _RecordingIncomeController extends IncomeController {
-  _RecordingIncomeController(this.source);
+  new(this.source);
 
   /// Shared with the list fake so the post-delete refresh re-reads it.
   final List<Income> source;

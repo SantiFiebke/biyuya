@@ -16,7 +16,7 @@ import '../../../helpers/test_helpers.dart';
 
 /// Counts `getCategories` calls so tests can prove the provider is shared.
 class _FakeCategoryRepository implements CategoryRepositoryBase {
-  _FakeCategoryRepository(this.result);
+  new(this.result);
 
   final Result<List<Category>, CategoryFailure> Function() result;
   int calls = 0;

@@ -87,7 +87,7 @@ Future<void> showMonthFilterSheet(
 
 /// Drag handle + title + close button.
 class _SheetHeader extends StatelessWidget {
-  const _SheetHeader();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +129,7 @@ class _SheetHeader extends StatelessWidget {
 
 /// Single selectable month row.
 class _MonthRow extends StatelessWidget {
-  const _MonthRow({
+  const new({
     required this.label,
     required this.selected,
     required this.onTap,

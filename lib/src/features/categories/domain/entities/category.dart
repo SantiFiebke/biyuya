@@ -8,12 +8,12 @@ enum CategoryKind {
   /// Categoría de ingreso — excluida de totales de gastos, incluida en ingresos.
   income('income');
 
-  const CategoryKind(this.value);
+  new(this.value);
 
   final String value;
 
   // ignore: sort_constructors_first — factory para migración desde JSON legacy.
-  factory CategoryKind.fromJson(String? json) => json != null && json.isNotEmpty
+  factory fromJson(String? json) => json != null && json.isNotEmpty
       ? CategoryKind.values.firstWhere(
           (e) => e.value == json,
           orElse: () => CategoryKind.expense,
@@ -24,7 +24,7 @@ enum CategoryKind {
 }
 
 class Category extends Equatable {
-  const Category({
+  const new({
     required this.id,
     required this.name,
     required this.householdId,

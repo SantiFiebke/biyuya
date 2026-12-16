@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 /// La lógica de filtrado normaliza `kind == null` a [CategoryKind.expense].
 /// El caller define qué kinds mostrar; el dropdown nunca modifica esa lista.
 class CategoryDropdown extends ConsumerWidget {
-  const CategoryDropdown({
+  const new({
     required this.selectedCategoryId,
     required this.enabled,
     required this.onChanged,
@@ -109,7 +109,7 @@ class CategoryDropdown extends ConsumerWidget {
 
 /// Widget para cada item dentro del DropdownButtonFormField de categorías.
 class _CategoryDropdownItem extends StatelessWidget {
-  const _CategoryDropdownItem(this.category);
+  const new(this.category);
 
   final Category category;
 

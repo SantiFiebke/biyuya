@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Plain class (no Riverpod annotation) so it can be injected.
 /// Uses keys prefixed with `pending_incomes` to stay distinct from expenses.
 class PendingIncomeStore {
-  const PendingIncomeStore();
+  const new();
 
   static const _key = 'pending_incomes';
 

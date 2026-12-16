@@ -74,17 +74,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 // Mocks
 // ---------------------------------------------------------------------------
 
-class MockAuthRepository extends Mock implements AuthRepositoryBase {}
+class MockAuthRepository extends Mock implements AuthRepositoryBase;
 
-class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl {}
+class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl;
 
-class MockCategoryRepository extends Mock implements CategoryRepositoryImpl {}
+class MockCategoryRepository extends Mock implements CategoryRepositoryImpl;
 
-class MockReportRepository extends Mock implements ReportRepositoryImpl {}
+class MockReportRepository extends Mock implements ReportRepositoryImpl;
 
-class MockSettingsRepository extends Mock implements SettingsRepositoryBase {}
+class MockSettingsRepository extends Mock implements SettingsRepositoryBase;
 
-class MockSupabaseClient extends Mock implements SupabaseClient {}
+class MockSupabaseClient extends Mock implements SupabaseClient;
 
 // ---------------------------------------------------------------------------
 // Seed data (account-1)

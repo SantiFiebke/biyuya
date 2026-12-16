@@ -60,7 +60,7 @@ class PendingDeepLink extends _$PendingDeepLink {
 
 /// Notifier que retransmite los cambios del AuthSessionController a GoRouter
 class RouterRefreshNotifier extends ChangeNotifier {
-  RouterRefreshNotifier(Ref ref) {
+  new(Ref ref) {
     ref.listen(authSessionControllerProvider, (_, _) => notifyListeners());
   }
 }

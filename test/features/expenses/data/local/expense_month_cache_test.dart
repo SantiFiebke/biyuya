@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _ThrowingExpense extends Expense {
-  _ThrowingExpense()
+  new()
     : super(
         id: 99,
         amount: 1,

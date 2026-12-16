@@ -34,7 +34,7 @@ Future<int?> showCreateCategorySheet({
 }
 
 class _CreateCategorySheet extends StatefulWidget {
-  const _CreateCategorySheet({
+  const new({
     required this.ref,
     required this.defaultKind,
     required this.onCreateId,

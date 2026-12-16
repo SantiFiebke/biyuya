@@ -4,7 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
 class CategoryFailure extends Equatable implements Failure {
-  const CategoryFailure(this.message);
+  const new(this.message);
   @override
   final String message;
 

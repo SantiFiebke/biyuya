@@ -21,7 +21,7 @@ class FakeHouseholdName extends HouseholdName {
 
 // Overrides build() (bypasses Supabase _load) and the setters (record calls).
 class FakeSettingsController extends SettingsController {
-  FakeSettingsController({this.initial = const UserSettings()});
+  new({this.initial = const UserSettings()});
 
   final UserSettings initial;
   final List<bool> debtSettlementWith = [];

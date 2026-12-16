@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 class HouseholdData extends Equatable {
-  const HouseholdData({required this.name, this.inviteCode});
+  const new({required this.name, this.inviteCode});
 
   final String name;
   final String? inviteCode;

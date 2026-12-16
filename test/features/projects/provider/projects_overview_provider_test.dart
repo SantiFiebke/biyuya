@@ -16,7 +16,7 @@ import 'package:multiple_result/multiple_result.dart';
 import '../../../helpers/test_helpers.dart';
 
 class _GatedPendingStore extends FakePendingContributionStore {
-  _GatedPendingStore(this.completer);
+  new(this.completer);
 
   final Completer<List<ProjectContribution>> completer;
   bool loadStarted = false;

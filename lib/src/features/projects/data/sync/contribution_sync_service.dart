@@ -4,7 +4,7 @@ import 'package:multiple_result/multiple_result.dart';
 
 /// Result of a single [ContributionSyncService.flush] run.
 class SyncSummary {
-  const SyncSummary({this.synced = 0, this.failed = 0, this.errors = const []});
+  const new({this.synced = 0, this.failed = 0, this.errors = const []});
 
   final int synced;
   final int failed;
@@ -17,7 +17,7 @@ class SyncSummary {
 /// queue. Add per-item attempts + exponential backoff if a poison item ever
 /// blocks the queue in practice.
 class ContributionSyncService {
-  ContributionSyncService(this._repository, this._store);
+  new(this._repository, this._store);
 
   final ProjectRepositoryBase _repository;
   final PendingContributionStore _store;

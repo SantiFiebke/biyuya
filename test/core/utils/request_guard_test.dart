@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Guarded with RequestGuard {}
+class _Guarded with RequestGuard;
 
 void main() {
   group('RequestGuard', () {

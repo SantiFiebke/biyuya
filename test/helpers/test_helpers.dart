@@ -40,7 +40,7 @@ class MockReportRepository extends Mock implements ReportRepositoryImpl {
   /// repository. Returning an error makes the section shrink, so view tests
   /// only assert on the monthly report. Tests needing real data re-stub the
   /// method (last stub wins in mocktail).
-  MockReportRepository() {
+  new() {
     when(
       () => getWeeklyReport(
         householdId: any(named: 'householdId'),
@@ -51,11 +51,11 @@ class MockReportRepository extends Mock implements ReportRepositoryImpl {
   }
 }
 
-class MockProjectRepository extends Mock implements ProjectRepositoryBase {}
+class MockProjectRepository extends Mock implements ProjectRepositoryBase;
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  FakePendingContributionStore([List<ProjectContribution> initial = const []])
+  new([List<ProjectContribution> initial = const []])
     : _items = [...initial];
 
   final List<ProjectContribution> _items;

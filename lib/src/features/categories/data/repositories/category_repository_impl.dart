@@ -7,7 +7,7 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class CategoryRepositoryImpl implements CategoryRepositoryBase {
-  const CategoryRepositoryImpl(this._client, this._cache);
+  const new(this._client, this._cache);
 
   final supabase.SupabaseClient _client;
   final CategoryCache _cache;

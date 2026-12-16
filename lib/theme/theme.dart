@@ -20,7 +20,7 @@ TextStyle? _navLabelStyle({
 );
 
 class MaterialTheme {
-  const MaterialTheme(this.textTheme);
+  const new(this.textTheme);
   final TextTheme textTheme;
 
   static ColorScheme lightScheme() {
@@ -482,7 +482,7 @@ class MaterialTheme {
 }
 
 class ExtendedColor {
-  const ExtendedColor({
+  const new({
     required this.seed,
     required this.value,
     required this.light,
@@ -503,7 +503,7 @@ class ExtendedColor {
 }
 
 class ColorFamily {
-  const ColorFamily({
+  const new({
     required this.color,
     required this.onColor,
     required this.colorContainer,
@@ -518,7 +518,7 @@ class ColorFamily {
 
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
-  const AppColors({required this.income, required this.expense});
+  const new({required this.income, required this.expense});
 
   final Color income;
   final Color expense;

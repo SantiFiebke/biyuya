@@ -21,7 +21,7 @@ Future<void> showDebtSettlementSheet(
 
 /// Dumb view of the transfers needed to square up the household.
 class DebtSettlementSheet extends StatelessWidget {
-  const DebtSettlementSheet({required this.transfers, super.key});
+  const new({required this.transfers, super.key});
 
   final List<DebtTransfer> transfers;
 

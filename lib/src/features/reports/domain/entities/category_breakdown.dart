@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 class CategoryBreakdown extends Equatable {
-  const CategoryBreakdown({
+  const new({
     required this.categoryId,
     required this.categoryName,
     required this.amount,

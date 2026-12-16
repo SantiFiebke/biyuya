@@ -19,7 +19,7 @@ final _currencyFormat = NumberFormat.currency(
 final _dateFormat = DateFormat('dd/MM/yyyy');
 
 class CategoryExpensesSheet extends ConsumerWidget {
-  const CategoryExpensesSheet({
+  const new({
     required this.breakdown,
     required this.year,
     required this.month,
@@ -66,7 +66,7 @@ class CategoryExpensesSheet extends ConsumerWidget {
 }
 
 class _CategoryExpensesSheetContent extends StatelessWidget {
-  const _CategoryExpensesSheetContent({
+  const new({
     required this.breakdown,
     required this.filteredExpenses,
   });

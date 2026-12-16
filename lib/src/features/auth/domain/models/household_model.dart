@@ -1,14 +1,14 @@
 import 'package:biyuya/src/features/auth/domain/entities/household.dart';
 
 class HouseholdModel extends Household {
-  const HouseholdModel({
+  const new({
     required super.id,
     required super.name,
     required super.createdAt,
     super.inviteCode,
   });
 
-  factory HouseholdModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     return HouseholdModel(
       id: (json['id'] as num).toString(),
       name: json['name'] as String,

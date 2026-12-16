@@ -43,7 +43,6 @@ linter:
     - comment_references
     - invalid_case_patterns
     - library_annotations
-    - one_member_abstracts
     - only_throw_errors
     - await_only_futures
     - always_put_control_body_on_new_line

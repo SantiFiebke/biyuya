@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 
 /// Validadores y formatters centralizados para formularios.
 class FormValidators {
-  const FormValidators._();
+  const new _();
 
   static const int amountMaxIntegerDigits = 8;
   static const double amountMax = 99999999.99;
@@ -202,7 +202,7 @@ class FormValidators {
 /// Permite solo dígitos con un separador decimal (coma o punto),
 /// hasta [decimalRange] decimales y [maxIntegerDigits] dígitos enteros.
 class DecimalTextInputFormatter extends TextInputFormatter {
-  const DecimalTextInputFormatter({
+  const new({
     this.decimalRange = 2,
     this.maxIntegerDigits = FormValidators.amountMaxIntegerDigits,
   });
@@ -230,7 +230,7 @@ class DecimalTextInputFormatter extends TextInputFormatter {
 /// Idempotente: re-formatea el texto ya formateado sin colapsar el valor.
 /// En es_AR el punto es separador de miles y la coma es decimal.
 class CurrencyTextInputFormatter extends TextInputFormatter {
-  CurrencyTextInputFormatter({
+  new({
     this.locale = 'es_AR',
     this.decimalDigits = 2,
     this.maxIntegerDigits = FormValidators.amountMaxIntegerDigits,

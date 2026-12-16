@@ -2,7 +2,7 @@ import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CreateHouseholdForm extends StatefulWidget {
-  const CreateHouseholdForm({
+  const new({
     required this.onSubmit,
     required this.isLoading,
     super.key,

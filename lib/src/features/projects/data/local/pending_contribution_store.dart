@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// ponytail: third copy of the outbox pattern (expenses, incomes, now
 /// contributions). Merge into one generic store if a fourth module appears.
 class PendingContributionStore {
-  const PendingContributionStore();
+  const new();
 
   static const _key = 'pending_contributions';
 

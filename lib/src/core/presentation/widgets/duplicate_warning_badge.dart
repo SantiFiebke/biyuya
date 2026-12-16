@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Small pill warning about a possible duplicate expense.
 class DuplicateWarningBadge extends StatelessWidget {
-  const DuplicateWarningBadge({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

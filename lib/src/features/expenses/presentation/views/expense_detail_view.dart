@@ -12,7 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ExpenseDetailView extends ConsumerWidget {
-  const ExpenseDetailView({required this.expenseId, super.key});
+  const new({required this.expenseId, super.key});
 
   /// Nullable because a deep link may target a non-existent or yet-to-load expense.
   final int? expenseId;
@@ -61,7 +61,7 @@ class ExpenseDetailView extends ConsumerWidget {
 }
 
 class _DetailViewContent extends ConsumerWidget {
-  const _DetailViewContent({required this.expense});
+  const new({required this.expense});
 
   final Expense expense;
 
@@ -132,7 +132,7 @@ class _DetailViewContent extends ConsumerWidget {
 }
 
 class _EditButton extends ConsumerWidget {
-  const _EditButton({required this.expense});
+  const new({required this.expense});
 
   final Expense expense;
 
@@ -157,7 +157,7 @@ class _EditButton extends ConsumerWidget {
 }
 
 class _DiscardPendingButton extends ConsumerWidget {
-  const _DiscardPendingButton({required this.expense});
+  const new({required this.expense});
 
   final Expense expense;
 
@@ -183,7 +183,7 @@ class _DiscardPendingButton extends ConsumerWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
+  const new({required this.label, required this.value});
 
   final String label;
   final String value;

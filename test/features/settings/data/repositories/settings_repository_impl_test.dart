@@ -7,19 +7,19 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
-class _MockSupabaseClient extends Mock implements supabase.SupabaseClient {}
+class _MockSupabaseClient extends Mock implements supabase.SupabaseClient;
 
-class _MockAuthClient extends Mock implements supabase.GoTrueClient {}
+class _MockAuthClient extends Mock implements supabase.GoTrueClient;
 
-class _MockUser extends Mock implements supabase.User {}
+class _MockUser extends Mock implements supabase.User;
 
-class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder {}
+class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder;
 
 class _MockFilterBuilder extends Mock
-    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList> {}
+    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList>;
 
 class _MockMaybeSingleBuilder extends Mock
-    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>?> {}
+    implements supabase.PostgrestTransformBuilder<Map<String, dynamic>?>;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Tile compacto con la proyección del gasto al fin del mes.
 class MonthProjectionCard extends StatelessWidget {
-  const MonthProjectionCard({
+  const new({
     required this.projectedMonthEnd,
     required this.daysLeft,
     super.key,

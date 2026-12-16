@@ -7,7 +7,7 @@ enum ContributionSyncStatus { synced, pending }
 /// Aporte a un proyecto. [amount] lleva signo: positivo = aporte,
 /// negativo = retiro.
 class ProjectContribution extends Equatable {
-  const ProjectContribution({
+  const new({
     required this.id,
     required this.householdId,
     required this.projectId,
@@ -22,7 +22,7 @@ class ProjectContribution extends Equatable {
     this.syncStatus = ContributionSyncStatus.synced,
   });
 
-  factory ProjectContribution.pending({
+  factory pending({
     required double amount,
     required DateTime date,
     required int householdId,

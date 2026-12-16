@@ -11,7 +11,7 @@ import '../../../helpers/test_helpers.dart';
 /// Only `getExpenseById` is exercised; every other member falls through to
 /// [Fake]'s no-such-method (throwing if ever called).
 class FakeExpenseRepository extends Fake implements ExpenseRepositoryBase {
-  FakeExpenseRepository(this.result);
+  new(this.result);
 
   final Result<Expense?, ExpenseFailure> result;
 

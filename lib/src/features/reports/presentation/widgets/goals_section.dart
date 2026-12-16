@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 /// `reportControllerProvider` (única fuente de verdad del mes) y delega el
 /// cálculo al provider de metas. Sin controller propio.
 class GoalsReportSection extends ConsumerWidget {
-  const GoalsReportSection({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,7 +50,7 @@ class GoalsReportSection extends ConsumerWidget {
 
 /// Dumb widget: recibe el reporte de metas ya calculado, sin providers.
 class GoalsSection extends StatelessWidget {
-  const GoalsSection({required this.report, super.key});
+  const new({required this.report, super.key});
 
   final GoalsMonthlyReport report;
 
@@ -116,7 +116,7 @@ class GoalsSection extends StatelessWidget {
 /// Fila read-only de una meta en el reporte: avatar, avance y neto del mes.
 /// Espejo de `_GoalRow` de `home_goals_card` sin tap ni botón de aporte.
 class GoalReportRow extends StatelessWidget {
-  const GoalReportRow({required this.row, super.key});
+  const new({required this.row, super.key});
 
   final GoalMonthRow row;
 

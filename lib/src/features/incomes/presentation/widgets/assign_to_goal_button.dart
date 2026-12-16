@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// CTA del detalle de un ingreso para vincularlo a una meta de ahorro.
 class AssignToGoalButton extends StatelessWidget {
-  const AssignToGoalButton({
+  const new({
     required this.incomeId,
     required this.incomeAmount,
     super.key,

@@ -11,7 +11,7 @@ import 'package:multiple_result/multiple_result.dart';
 /// Non-transient failures (missing profile, auth token revoked) yield null so
 /// the UI treats them as a clean "no session" boundary.
 final class AuthFailure with Equatable implements Failure {
-  const AuthFailure(this.message);
+  const new(this.message);
   @override
   final String message;
 

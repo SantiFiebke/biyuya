@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class CategoryListView extends ConsumerWidget {
-  const CategoryListView({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,7 +200,7 @@ class CategoryListView extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class CategoryTile extends StatelessWidget {
-  const CategoryTile({
+  const new({
     required this.category,
     required this.onEdit,
     required this.onDelete,
@@ -250,7 +250,7 @@ class CategoryTile extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SuggestedIncomeBanner extends ConsumerWidget {
-  const _SuggestedIncomeBanner({required this.missingCount});
+  const new({required this.missingCount});
 
   final int missingCount;
 
@@ -314,7 +314,7 @@ class _SuggestedIncomeBanner extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class _CategorySkeleton extends StatelessWidget {
-  const _CategorySkeleton();
+  const new();
 
   @override
   Widget build(BuildContext context) {

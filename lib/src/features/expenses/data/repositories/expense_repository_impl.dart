@@ -7,7 +7,7 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
-  const ExpenseRepositoryImpl(this._client, this._monthCache);
+  const new(this._client, this._monthCache);
 
   final supabase.SupabaseClient _client;
   final ExpenseMonthCache _monthCache;

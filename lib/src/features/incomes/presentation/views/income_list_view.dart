@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 class IncomeListView extends ConsumerStatefulWidget {
-  const IncomeListView({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<IncomeListView> createState() => _IncomeListViewState();
@@ -261,7 +261,7 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
 
 /// Pull-to-refresh wrapper around the list or empty/error state.
 class _IncomeListArea extends StatelessWidget {
-  const _IncomeListArea({
+  const new({
     required this.scrollController,
     required this.onRefresh,
     required this.error,
@@ -326,7 +326,7 @@ class _IncomeListArea extends StatelessWidget {
 
 /// Floating action button for adding new incomes.
 class _FABView extends StatelessWidget {
-  const _FABView({required this.navigator});
+  const new({required this.navigator});
 
   final NavigatorBase navigator;
 
@@ -347,7 +347,7 @@ class _FABView extends StatelessWidget {
 
 /// Retry-sync button aligned right, shown only when pending sync exists.
 class _RetryBar extends StatelessWidget {
-  const _RetryBar({required this.onRetry});
+  const new({required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -369,7 +369,7 @@ class _RetryBar extends StatelessWidget {
 
 /// Chips de filtro: categoría + mes + limpiar (sin chip de miembro).
 class _IncomeFilterBar extends StatelessWidget {
-  const _IncomeFilterBar({
+  const new({
     required this.hasCategoryFilter,
     required this.hasMonthFilter,
     required this.hasActiveFilters,
@@ -440,7 +440,7 @@ class _IncomeFilterBar extends StatelessWidget {
 }
 
 class _FilterChipItem extends StatelessWidget {
-  const _FilterChipItem({
+  const new({
     required this.label,
     required this.icon,
     required this.selected,
@@ -484,7 +484,7 @@ class _FilterChipItem extends StatelessWidget {
 
 /// Lista paginada: tiles + footer con spinner mientras `isLoadingMore`.
 class _IncomeListBody extends StatelessWidget {
-  const _IncomeListBody({
+  const new({
     required this.incomes,
     required this.categories,
     required this.isLoadingMore,
@@ -537,7 +537,7 @@ class _IncomeListBody extends StatelessWidget {
 }
 
 class _IncomeSkeleton extends StatelessWidget {
-  const _IncomeSkeleton();
+  const new();
 
   @override
   Widget build(BuildContext context) {

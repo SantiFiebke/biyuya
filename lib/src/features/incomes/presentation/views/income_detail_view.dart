@@ -19,7 +19,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class IncomeDetailView extends ConsumerWidget {
-  const IncomeDetailView({required this.incomeId, super.key});
+  const new({required this.incomeId, super.key});
 
   /// Nullable because a deep link may target a non-existent or yet-to-load
   /// income.
@@ -68,7 +68,7 @@ class IncomeDetailView extends ConsumerWidget {
 }
 
 class _DetailViewContent extends ConsumerWidget {
-  const _DetailViewContent({required this.income});
+  const new({required this.income});
 
   final Income income;
 
@@ -145,7 +145,7 @@ class _DetailViewContent extends ConsumerWidget {
 }
 
 class _EditButton extends StatelessWidget {
-  const _EditButton({required this.income});
+  const new({required this.income});
 
   final Income income;
 
@@ -171,7 +171,7 @@ class _EditButton extends StatelessWidget {
 }
 
 class _DeleteButton extends ConsumerWidget {
-  const _DeleteButton({required this.income});
+  const new({required this.income});
 
   final Income income;
 
@@ -208,7 +208,7 @@ class _DeleteButton extends ConsumerWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
+  const new({required this.label, required this.value});
 
   final String label;
   final String value;

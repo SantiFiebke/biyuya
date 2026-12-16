@@ -16,7 +16,7 @@ part 'weekly_report_controller.g.dart';
 /// state (fuente única de verdad), no en campos del notifier — así un rebuild
 /// (logout/login) la resetea junto con `build()`.
 class WeeklyReportState extends Equatable {
-  const WeeklyReportState({required this.weekStart, this.report});
+  const new({required this.weekStart, this.report});
 
   final WeeklyReport? report;
   final DateTime weekStart;

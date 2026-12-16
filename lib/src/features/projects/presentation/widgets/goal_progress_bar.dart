@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 /// `Project`. [value] `null` = indeterminada (evitarla en cards); acá se
 /// clampa a 0..1 porque el cálculo de dominio no clampa.
 class GoalProgressBar extends StatelessWidget {
-  const GoalProgressBar({
+  const new({
     this.value,
     this.color,
     this.minHeight = 6,

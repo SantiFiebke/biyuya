@@ -17,7 +17,7 @@ export 'package:biyuya/src/core/presentation/widgets/icon_picker_grid.dart'
     show IconPickerGrid;
 
 class CategoryFormView extends ConsumerStatefulWidget {
-  const CategoryFormView({super.key, this.category});
+  const new({super.key, this.category});
 
   final Category? category;
 
@@ -205,7 +205,7 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
 // ---------------------------------------------------------------------------
 
 class _NameField extends StatelessWidget {
-  const _NameField(this.controller, this.enabled);
+  const new(this.controller, this.enabled);
 
   final TextEditingController controller;
   final bool enabled;
@@ -227,7 +227,7 @@ class _NameField extends StatelessWidget {
 }
 
 class _BudgetField extends StatelessWidget {
-  const _BudgetField({
+  const new({
     required this.controller,
     required this.enabled,
     this.hidden = false,
@@ -271,7 +271,7 @@ class _BudgetField extends StatelessWidget {
 
 /// Selector de tipo de categoría (Gasto | Ingreso) estilo segmented button.
 class _KindSelector extends StatelessWidget {
-  const _KindSelector({
+  const new({
     required this.kind,
     required this.available,
     required this.onChanged,
@@ -336,7 +336,7 @@ class _KindSelector extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({
+  const new({
     required this.saving,
     required this.isEditing,
     required this.onSubmit,
@@ -371,7 +371,7 @@ class _SubmitButton extends StatelessWidget {
 }
 
 class _CancelButton extends StatelessWidget {
-  const _CancelButton({required this.saving});
+  const new({required this.saving});
 
   final bool saving;
 

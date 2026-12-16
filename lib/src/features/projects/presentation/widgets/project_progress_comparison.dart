@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Filas comparativas de avance de las metas activas (orden del provider).
 class ProjectProgressComparison extends StatelessWidget {
-  const ProjectProgressComparison({required this.overviews, super.key});
+  const new({required this.overviews, super.key});
 
   final List<ProjectOverview> overviews;
 
@@ -25,7 +25,7 @@ class ProjectProgressComparison extends StatelessWidget {
 
 /// Una meta: nombre, barra de avance y porcentaje.
 class _ComparisonRow extends StatelessWidget {
-  const _ComparisonRow({required this.overview, super.key});
+  const new({required this.overview, super.key});
 
   final ProjectOverview overview;
 

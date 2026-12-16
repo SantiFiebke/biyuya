@@ -97,7 +97,7 @@ Override _emptyMembersOverride() => householdMembersProvider.overrideWithValue(
 /// reads `state.userUuid`/`categoryId`/`startDate` for the chips), so every
 /// emitted state carries them alongside the filtered items.
 class _FakeExpenseListController extends ExpenseListController {
-  _FakeExpenseListController(this._source, {this.hasLoadedOnce = true});
+  new(this._source, {this.hasLoadedOnce = true});
 
   final List<Expense> _source;
   final bool hasLoadedOnce;
@@ -1247,7 +1247,7 @@ void main() {
 }
 
 class _RecordingExpenseController extends ExpenseController {
-  _RecordingExpenseController(this.source, {this.onDeleted});
+  new(this.source, {this.onDeleted});
 
   /// Shared with the list fake: deleting mutates the same list the paginated
   /// controller re-reads on [onDeleted] (controller refresh preserving filters).

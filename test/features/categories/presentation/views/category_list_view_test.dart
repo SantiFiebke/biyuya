@@ -30,7 +30,7 @@ final _testCategories = [
 ];
 
 class _RecordingCategoryController extends CategoryController {
-  _RecordingCategoryController(this._initial);
+  new(this._initial);
 
   final List<Category> _initial;
   final List<int> deletedIds = [];
@@ -55,7 +55,7 @@ List<Override> _dataOverrides(List<Category> categories) => [
 /// Applies the suggested income categories to [state] like the real
 /// controller should, so the view can re-render the banner away.
 class _SuggestionApplyingController extends CategoryController {
-  _SuggestionApplyingController(this._initial);
+  new(this._initial);
 
   final List<Category> _initial;
 

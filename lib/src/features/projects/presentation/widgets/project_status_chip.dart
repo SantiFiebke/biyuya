@@ -24,7 +24,7 @@ String? milestoneSemanticsLabel(int? milestone) => switch (milestone) {
 
 /// Chip chico de estado/etiqueta de una meta (ETA, deadline, completada).
 class ProjectStatusChip extends StatelessWidget {
-  const ProjectStatusChip({required this.label, required this.tone, super.key});
+  const new({required this.label, required this.tone, super.key});
 
   final String label;
   final ProjectStatusChipTone tone;

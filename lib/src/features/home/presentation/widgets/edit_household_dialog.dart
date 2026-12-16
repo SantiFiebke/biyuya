@@ -12,7 +12,7 @@ Future<void> showEditHouseholdDialog(BuildContext context, WidgetRef ref) =>
     );
 
 class _EditHouseholdDialog extends StatefulWidget {
-  const _EditHouseholdDialog({required this.ref, required this.navigator});
+  const new({required this.ref, required this.navigator});
 
   final WidgetRef ref;
   final NavigatorState navigator;

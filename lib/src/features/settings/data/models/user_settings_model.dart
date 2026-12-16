@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 
 class UserSettingsModel extends UserSettings {
-  const UserSettingsModel({
+  const new({
     super.debtSettlementEnabled,
     super.monthProjectionEnabled,
     super.debtSettlementExplainerSeen,
@@ -9,7 +9,7 @@ class UserSettingsModel extends UserSettings {
     super.firstStepsDismissed,
   });
 
-  factory UserSettingsModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     return UserSettingsModel(
       debtSettlementEnabled: json['debt_settlement_enabled'] as bool? ?? false,
       monthProjectionEnabled:
@@ -23,7 +23,7 @@ class UserSettingsModel extends UserSettings {
   }
 
   /// Filas ausentes: flags de features nuevos, todos apagados por defecto.
-  factory UserSettingsModel.defaults() => const UserSettingsModel();
+  factory defaults() => const UserSettingsModel();
 
   Map<String, dynamic> toJson() {
     return {

@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Detalle de una meta: resumen, historial de movimientos y alta de aportes.
 class ProjectDetailView extends ConsumerWidget {
-  const ProjectDetailView({required this.projectId, super.key});
+  const new({required this.projectId, super.key});
 
   final int projectId;
 
@@ -72,7 +72,7 @@ class ProjectDetailView extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class _ProjectLoadingView extends StatelessWidget {
-  const _ProjectLoadingView();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +81,7 @@ class _ProjectLoadingView extends StatelessWidget {
 }
 
 class _ProjectNotFoundView extends StatelessWidget {
-  const _ProjectNotFoundView();
+  const new();
 
   /// `maybePop` devuelve un Future: sin catchError un fallo queda mudo.
   void _goBack(BuildContext context) {
@@ -118,7 +118,7 @@ class _ProjectNotFoundView extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ProjectDetailContent extends StatelessWidget {
-  const _ProjectDetailContent({
+  const new({
     required this.project,
     required this.contributions,
   });
@@ -196,7 +196,7 @@ class _ProjectDetailContent extends StatelessWidget {
 
 /// Historial vacío con atajo al alta de aporte.
 class _EmptyHistory extends StatelessWidget {
-  const _EmptyHistory({required this.onAdd});
+  const new({required this.onAdd});
 
   final VoidCallback onAdd;
 
@@ -223,7 +223,7 @@ class _EmptyHistory extends StatelessWidget {
 
 /// CTA fija de aporte; deshabilitada cuando la meta no está activa.
 class _AddContributionBar extends StatelessWidget {
-  const _AddContributionBar({required this.project, required this.onPressed});
+  const new({required this.project, required this.onPressed});
 
   final Project project;
   final VoidCallback onPressed;
@@ -275,7 +275,7 @@ class _AddContributionBar extends StatelessWidget {
 enum _ProjectMenuAction { edit, complete, archive, reactivate }
 
 class _ProjectMenu extends ConsumerWidget {
-  const _ProjectMenu({required this.project});
+  const new({required this.project});
 
   final Project project;
 

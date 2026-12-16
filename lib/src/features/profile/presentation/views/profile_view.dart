@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class ProfileView extends ConsumerWidget {
-  const ProfileView({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,7 +48,7 @@ class ProfileView extends ConsumerWidget {
 }
 
 class ProfileContent extends StatelessWidget {
-  const ProfileContent({
+  const new({
     required this.userProfile,
     required this.householdName,
     super.key,
@@ -84,7 +84,7 @@ class ProfileContent extends StatelessWidget {
 }
 
 class _UserInfoCard extends StatelessWidget {
-  const _UserInfoCard({required this.userProfile});
+  const new({required this.userProfile});
 
   final UserProfile userProfile;
 
@@ -131,7 +131,7 @@ class _UserInfoCard extends StatelessWidget {
 }
 
 class _HouseholdInfoCard extends StatelessWidget {
-  const _HouseholdInfoCard({required this.householdName});
+  const new({required this.householdName});
 
   final AsyncValue<HouseholdData?> householdName;
 
@@ -177,7 +177,7 @@ class _HouseholdInfoCard extends StatelessWidget {
 }
 
 class _MenuItems extends ConsumerWidget {
-  const _MenuItems();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -339,7 +339,7 @@ void _toggleMonthProjection(
 }
 
 class _HouseholdActionsCard extends ConsumerWidget {
-  const _HouseholdActionsCard();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -437,7 +437,7 @@ class _HouseholdActionsCard extends ConsumerWidget {
 }
 
 class _DeleteAccountTile extends ConsumerWidget {
-  const _DeleteAccountTile();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -478,7 +478,7 @@ class _DeleteAccountTile extends ConsumerWidget {
 }
 
 class _LegalCard extends StatelessWidget {
-  const _LegalCard();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -557,7 +557,7 @@ Future<void> _openExternalUrl(BuildContext context, String url) async {
 }
 
 class _LogoutButton extends ConsumerWidget {
-  const _LogoutButton();
+  const new();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

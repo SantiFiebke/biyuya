@@ -8,15 +8,15 @@ import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../../../helpers/test_helpers.dart';
 
-class _MockSupabaseClient extends Mock implements supabase.SupabaseClient {}
+class _MockSupabaseClient extends Mock implements supabase.SupabaseClient;
 
-class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder {}
+class _MockQueryBuilder extends Mock implements supabase.SupabaseQueryBuilder;
 
 class _MockFilterBuilder extends Mock
-    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList> {}
+    implements supabase.PostgrestFilterBuilder<supabase.PostgrestList>;
 
 class _MockTransformBuilder extends Mock
-    implements supabase.PostgrestTransformBuilder<supabase.PostgrestList> {}
+    implements supabase.PostgrestTransformBuilder<supabase.PostgrestList>;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

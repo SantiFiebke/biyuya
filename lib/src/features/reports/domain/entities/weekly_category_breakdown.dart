@@ -3,7 +3,7 @@ import 'package:equatable/equatable.dart';
 enum WeeklyBudgetStatus { ok, warning, exceeded }
 
 class WeeklyCategoryBreakdown extends Equatable {
-  const WeeklyCategoryBreakdown({
+  const new({
     required this.categoryId,
     required this.categoryName,
     required this.amount,
@@ -20,7 +20,7 @@ class WeeklyCategoryBreakdown extends Equatable {
   /// (`budgetAmount / weeksPerMonth`) y el estado de alerta.
   /// Sin presupuesto (`null` o `<= 0`): weeklyBudget 0, status ok,
   /// `hasBudget` false — la UI omite el semáforo.
-  factory WeeklyCategoryBreakdown.fromBudget({
+  factory fromBudget({
     required int categoryId,
     required String categoryName,
     required double amount,

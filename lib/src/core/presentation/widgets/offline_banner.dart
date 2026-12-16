@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Slim banner shown while the device has no connectivity.
 class OfflineBanner extends ConsumerWidget {
-  const OfflineBanner({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

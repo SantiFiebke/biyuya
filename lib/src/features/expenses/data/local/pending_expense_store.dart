@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Plain class (no Riverpod annotation) so it can be injected.
 class PendingExpenseStore {
-  const PendingExpenseStore();
+  const new();
 
   static const _key = 'pending_expenses';
 

@@ -2,7 +2,7 @@ import 'package:biyuya/src/features/reports/domain/entities/weekly_category_brea
 import 'package:equatable/equatable.dart';
 
 class WeeklyReport extends Equatable {
-  const WeeklyReport({
+  const new({
     required this.weekStart,
     required this.weekEnd,
     required this.total,

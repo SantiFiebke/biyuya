@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 /// Se oculta cuando el provider todavía no tiene datos (loading/error) o no
 /// hay metas activas, así el scroll del Home nunca queda con un hueco.
 class HomeGoalsCard extends ConsumerWidget {
-  const HomeGoalsCard({super.key});
+  const new({super.key});
 
   static const _maxRows = 3;
 
@@ -87,7 +87,7 @@ class HomeGoalsCard extends ConsumerWidget {
 
 /// Fila de una meta: tap abre el detalle, el botón abre la carga de aporte.
 class _GoalRow extends ConsumerWidget {
-  const _GoalRow({required this.overview, super.key});
+  const new({required this.overview, super.key});
 
   final ProjectOverview overview;
 

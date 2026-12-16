@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 /// Cabecera del detalle de una meta: identidad, total aportado, avance hacia el
 /// objetivo y métricas derivadas del progreso.
 class ProjectSummaryCard extends StatelessWidget {
-  const ProjectSummaryCard({
+  const new({
     required this.project,
     required this.progress,
     this.progressUnavailable = false,
@@ -95,7 +95,7 @@ class ProjectSummaryCard extends StatelessWidget {
 
 /// Avatar, nombre y chips de estado/hito/sin aportes de la meta.
 class _SummaryHeader extends StatelessWidget {
-  const _SummaryHeader({
+  const new({
     required this.project,
     required this.progress,
     required this.progressUnavailable,
@@ -172,7 +172,7 @@ class _SummaryHeader extends StatelessWidget {
 
 /// Chip de estado del proyecto, mapeado al tono del chip compartido.
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
+  const new({required this.status});
 
   final ProjectStatus status;
 
@@ -189,7 +189,7 @@ class _StatusChip extends StatelessWidget {
 
 /// Barra de avance + objetivo y porcentaje.
 class _GoalSection extends StatelessWidget {
-  const _GoalSection({
+  const new({
     required this.target,
     required this.progressPct,
     this.unavailable = false,
@@ -239,7 +239,7 @@ class _GoalSection extends StatelessWidget {
 
 /// Objetivo, ritmo mensual, ETA y fecha límite.
 class _Metrics extends StatelessWidget {
-  const _Metrics({required this.project, required this.progress});
+  const new({required this.project, required this.progress});
 
   final Project project;
   final ProjectProgress progress;
@@ -281,7 +281,7 @@ class _Metrics extends StatelessWidget {
 
 /// Sugerencia de aporte mensual para llegar al deadline.
 class _GoalDeadlineHint extends StatelessWidget {
-  const _GoalDeadlineHint({required this.progress});
+  const new({required this.progress});
 
   final ProjectProgress progress;
 
@@ -315,7 +315,7 @@ class _GoalDeadlineHint extends StatelessWidget {
 
 /// Una métrica: label chico arriba, valor abajo.
 class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.label, required this.value});
+  const new({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -347,7 +347,7 @@ class _MetricTile extends StatelessWidget {
 
 /// Aviso de saldo negativo (los retiros superan los aportes).
 class _NegativeTotalBanner extends StatelessWidget {
-  const _NegativeTotalBanner();
+  const new();
 
   @override
   Widget build(BuildContext context) {

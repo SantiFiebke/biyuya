@@ -14,7 +14,7 @@ part 'expense_list_controller.g.dart';
 
 /// Estado de la lista paginada de gastos.
 class ExpenseListState extends Equatable {
-  const ExpenseListState({
+  const new({
     this.items = const <Expense>[],
     this.hasMore = false,
     this.isLoadingMore = false,

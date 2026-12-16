@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 enum _MovimientosTab { gastos, ingresos }
 
 class MovimientosSegmented extends StatelessWidget {
-  const MovimientosSegmented({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) {

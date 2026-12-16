@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 class UserProfile extends Equatable {
-  const UserProfile({
+  const new({
     required this.id,
     required this.name,
     required this.lastName,

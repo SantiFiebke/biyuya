@@ -2,7 +2,7 @@ import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.d
 import 'package:equatable/equatable.dart';
 
 class MonthlyReport extends Equatable {
-  const MonthlyReport({
+  const new({
     required this.total,
     required this.previousTotal,
     required this.variation,

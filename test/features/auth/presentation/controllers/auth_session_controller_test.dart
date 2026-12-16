@@ -10,7 +10,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:multiple_result/multiple_result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class MockAuthRepository extends Mock implements AuthRepositoryBase {}
+class MockAuthRepository extends Mock implements AuthRepositoryBase;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:multiple_result/multiple_result.dart';
 
-class MockAuthRepository extends Mock implements AuthRepositoryBase {}
+class MockAuthRepository extends Mock implements AuthRepositoryBase;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

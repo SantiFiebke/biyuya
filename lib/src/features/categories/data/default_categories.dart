@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// codePoints sean siempre correctos; se envían al RPC `create_household`
 /// como strings decimales.
 class DefaultCategory {
-  const DefaultCategory({
+  const new({
     required this.name,
     required this.color,
     required this.icon,

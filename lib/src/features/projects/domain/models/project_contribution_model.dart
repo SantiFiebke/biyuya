@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
 
 class ProjectContributionModel extends ProjectContribution {
-  const ProjectContributionModel({
+  const new({
     required super.id,
     required super.householdId,
     required super.projectId,
@@ -16,7 +16,7 @@ class ProjectContributionModel extends ProjectContribution {
     super.syncStatus,
   });
 
-  factory ProjectContributionModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     final profiles = json['profiles'] as Map<String, dynamic>?;
 
     return ProjectContributionModel(

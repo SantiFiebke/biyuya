@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 /// Sin controller propio: consume el mismo [MonthlyReport], así hereda el
 /// `MonthNavigator` del reporte.
 class IncomeReportSection extends ConsumerWidget {
-  const IncomeReportSection({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +37,7 @@ class IncomeReportSection extends ConsumerWidget {
 
 /// Dumb widget: recibe el reporte ya calculado, sin providers ni lógica.
 class IncomeSection extends StatelessWidget {
-  const IncomeSection({required this.report, super.key});
+  const new({required this.report, super.key});
 
   final MonthlyReport report;
 
@@ -82,7 +82,7 @@ class IncomeSection extends StatelessWidget {
 
 /// Fila "Neto del mes" del reporte: ingresos − gastos, en rojo si es negativo.
 class _MonthlyNetRow extends StatelessWidget {
-  const _MonthlyNetRow({required this.net});
+  const new({required this.net});
 
   final double net;
 
@@ -122,7 +122,7 @@ class _MonthlyNetRow extends StatelessWidget {
 /// Mismo tile que el del desglose de gastos (`CategoryBreakdownTile`), sin
 /// badge "No es gasto" y con el monto en color de ingreso.
 class IncomeBreakdownTile extends StatelessWidget {
-  const IncomeBreakdownTile({required this.breakdown, super.key});
+  const new({required this.breakdown, super.key});
 
   final CategoryBreakdown breakdown;
 

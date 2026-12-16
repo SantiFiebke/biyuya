@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class RegisterView extends ConsumerStatefulWidget {
-  const RegisterView({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<RegisterView> createState() => _RegisterViewState();
@@ -169,7 +169,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
 
 /// TextFormField for first name.
 class NameField extends StatelessWidget {
-  const NameField({
+  const new({
     required this.controller,
     required this.isLoading,
     super.key,
@@ -202,7 +202,7 @@ class NameField extends StatelessWidget {
 
 /// TextFormField for last name.
 class LastNameField extends StatelessWidget {
-  const LastNameField({
+  const new({
     required this.controller,
     required this.isLoading,
     super.key,
@@ -235,7 +235,7 @@ class LastNameField extends StatelessWidget {
 
 /// TextFormField for email address.
 class EmailField extends StatelessWidget {
-  const EmailField({
+  const new({
     required this.controller,
     required this.isLoading,
     super.key,
@@ -267,7 +267,7 @@ class EmailField extends StatelessWidget {
 
 /// TextFormField for password with visibility toggle.
 class PasswordField extends StatelessWidget {
-  const PasswordField({
+  const new({
     required this.controller,
     required this.isLoading,
     required this.showPassword,
@@ -309,7 +309,7 @@ class PasswordField extends StatelessWidget {
 
 /// TextFormField for password confirmation with matching validation.
 class ConfirmPasswordField extends StatelessWidget {
-  const ConfirmPasswordField({
+  const new({
     required this.controller,
     required this.passwordText,
     required this.isLoading,
@@ -354,7 +354,7 @@ class ConfirmPasswordField extends StatelessWidget {
 /// Consentimiento GDPR: checkbox sin pre-seleccionar con enlaces legales.
 /// Dumb widget — el estado vive en [RegisterView].
 class TermsConsentCheckbox extends StatelessWidget {
-  const TermsConsentCheckbox({
+  const new({
     required this.value,
     required this.onChanged,
     this.onError,

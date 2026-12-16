@@ -14,7 +14,7 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class AuthRepositoryImpl implements AuthRepositoryBase {
-  const AuthRepositoryImpl(
+  const new(
     this._client,
     this._profileCache,
     this._categoryCache,

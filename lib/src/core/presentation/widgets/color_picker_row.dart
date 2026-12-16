@@ -18,7 +18,7 @@ const presetCategoryColors = <String>[
 ///
 /// Dumb widget: colors and selection are provided by the caller.
 class ColorPickerRow extends StatelessWidget {
-  const ColorPickerRow({
+  const new({
     required this.colors,
     required this.selectedColor,
     required this.onSelected,
@@ -47,7 +47,7 @@ class ColorPickerRow extends StatelessWidget {
 }
 
 class _ColorCircle extends StatelessWidget {
-  const _ColorCircle({
+  const new({
     required this.color,
     required this.isSelected,
     required this.onTap,

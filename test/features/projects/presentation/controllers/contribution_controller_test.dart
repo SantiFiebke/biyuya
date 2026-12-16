@@ -16,7 +16,7 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockProjectRepository extends Mock implements ProjectRepositoryBase {}
+class MockProjectRepository extends Mock implements ProjectRepositoryBase;
 
 /// Session with no signed-in user — household and uuid resolve to null.
 class FakeNullAuthSessionController extends AuthSessionController {
@@ -26,7 +26,7 @@ class FakeNullAuthSessionController extends AuthSessionController {
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  FakePendingContributionStore([List<ProjectContribution> initial = const []])
+  new([List<ProjectContribution> initial = const []])
     : _items = [...initial];
 
   final List<ProjectContribution> _items;
@@ -102,7 +102,7 @@ ProjectContribution pendingContribution({
 /// Outbox whose `load()` throws (e.g. a corrupt blob the real store would
 /// re-throw): the controller's `_kick` seam must surface it as AsyncError.
 class ThrowingPendingContributionStore extends PendingContributionStore {
-  const ThrowingPendingContributionStore();
+  const new();
 
   @override
   Future<List<ProjectContribution>> load() async =>
@@ -113,7 +113,7 @@ class ThrowingPendingContributionStore extends PendingContributionStore {
 /// completed — i.e. whether `createContribution` would hit its `!ref.mounted`
 /// guard on resuming (the pre-fix bug returned false there).
 class ObservingPendingContributionStore extends FakePendingContributionStore {
-  ObservingPendingContributionStore(this.isControllerAlive);
+  new(this.isControllerAlive);
 
   final bool Function() isControllerAlive;
   bool? aliveAfterAdd;

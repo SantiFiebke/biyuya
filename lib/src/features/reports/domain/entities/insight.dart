@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 /// Cambio significativo de una categoría respecto del mes anterior.
 class Insight extends Equatable {
-  const Insight({
+  const new({
     required this.categoryId,
     required this.categoryName,
     required this.currentAmount,

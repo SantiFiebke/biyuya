@@ -16,7 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class IncomeFormView extends ConsumerStatefulWidget {
-  const IncomeFormView({super.key, this.income, this.initialCategoryId});
+  const new({super.key, this.income, this.initialCategoryId});
 
   final Income? income;
 
@@ -268,7 +268,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
 /// Tarjeta de selección de categoría; la opción "Crear nueva categoría" vive
 /// dentro del dropdown.
 class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({
+  const new({
     required this.selectedCategoryId,
     required this.enabled,
     required this.onChanged,
@@ -297,7 +297,7 @@ class _CategoryCard extends StatelessWidget {
 
 /// Tarjeta de campo de texto para la descripción opcional.
 class _DescriptionCard extends StatelessWidget {
-  const _DescriptionCard({required this.controller, required this.enabled});
+  const new({required this.controller, required this.enabled});
 
   final TextEditingController controller;
   final bool enabled;
@@ -331,7 +331,7 @@ class _DescriptionCard extends StatelessWidget {
 
 /// Sección hero: monto grande centrado con prefijo `$`.
 class _AmountHero extends StatelessWidget {
-  const _AmountHero({required this.controller, required this.saving});
+  const new({required this.controller, required this.saving});
 
   final TextEditingController controller;
   final bool saving;
@@ -388,7 +388,7 @@ class _AmountHero extends StatelessWidget {
 
 /// Campo de fecha con display humanizado.
 class _DateField extends StatelessWidget {
-  const _DateField({
+  const new({
     required this.formattedDate,
     required this.enabled,
     required this.onTap,

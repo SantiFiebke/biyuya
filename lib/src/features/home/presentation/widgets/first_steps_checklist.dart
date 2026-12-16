@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Single checklist entry — data only, callback owned by parent.
 class FirstStepItem {
-  const FirstStepItem({
+  const new({
     required this.label,
     required this.done,
     required this.onTap,
@@ -15,7 +15,7 @@ class FirstStepItem {
 
 /// "Primeros pasos" checklist. Dumb: no providers, all state injected.
 class FirstStepsChecklist extends StatelessWidget {
-  const FirstStepsChecklist({
+  const new({
     required this.items,
     required this.onDismiss,
     super.key,

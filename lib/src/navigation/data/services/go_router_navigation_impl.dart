@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 /// Concrete implementation of [NavigatorBase] that delegates
 /// navigation to GoRouter.
 class GoRouterNavigator implements NavigatorBase {
-  const GoRouterNavigator(this._router);
+  const new(this._router);
 
   final GoRouter _router;
 

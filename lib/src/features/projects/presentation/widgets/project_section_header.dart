@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 /// Encabezado de sección de la lista de metas ('Activas', 'Archivadas (3)') con
 /// acción opcional a la derecha ('Ver' / 'Ocultar').
 class ProjectSectionHeader extends StatelessWidget {
-  const ProjectSectionHeader({
+  const new({
     required this.title,
     this.subtitle,
     this.actionLabel,

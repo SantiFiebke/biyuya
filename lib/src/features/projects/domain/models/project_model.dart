@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
 
 class ProjectModel extends Project {
-  const ProjectModel({
+  const new({
     required super.id,
     required super.householdId,
     required super.name,
@@ -14,7 +14,7 @@ class ProjectModel extends Project {
     super.description,
   });
 
-  factory ProjectModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     return ProjectModel(
       id: (json['id'] as num).toInt(),
       householdId: (json['household_id'] as num).toInt(),

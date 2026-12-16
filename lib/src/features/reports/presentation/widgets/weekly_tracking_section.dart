@@ -17,7 +17,7 @@ String _semaphore(WeeklyBudgetStatus status) => switch (status) {
 /// Sección "Seguimiento semanal". Dumb widget: recibe el reporte y los
 /// callbacks de navegación por constructor, sin providers ni lógica.
 class WeeklyTrackingSection extends StatelessWidget {
-  const WeeklyTrackingSection({
+  const new({
     required this.report,
     this.onPreviousWeek,
     this.onNextWeek,
@@ -82,7 +82,7 @@ class WeeklyTrackingSection extends StatelessWidget {
 
 /// Total de la semana, variación vs semana anterior y comparación visual.
 class WeeklySummaryCard extends StatelessWidget {
-  const WeeklySummaryCard({required this.report, super.key});
+  const new({required this.report, super.key});
 
   final WeeklyReport report;
 
@@ -149,7 +149,7 @@ class WeeklySummaryCard extends StatelessWidget {
 /// ponytail: WeeklyReport no trae serie diaria; si aparece, cambiar por
 /// sparkline de 7 puntos.
 class WeekComparisonChart extends StatelessWidget {
-  const WeekComparisonChart({
+  const new({
     required this.previousTotal,
     required this.currentTotal,
     super.key,
@@ -230,7 +230,7 @@ class WeekComparisonChart extends StatelessWidget {
 
 /// Categoría semanal: monto, presupuesto semanal, desvío y semáforo.
 class WeeklyCategoryCard extends StatelessWidget {
-  const WeeklyCategoryCard({required this.breakdown, super.key});
+  const new({required this.breakdown, super.key});
 
   final WeeklyCategoryBreakdown breakdown;
 

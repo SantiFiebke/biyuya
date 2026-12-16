@@ -57,7 +57,7 @@ List<Insight> _computeInsights(
 /// única de verdad), no en campos del notifier — así un rebuild (logout/login)
 /// lo resetea junto con `build()`.
 class ReportState extends Equatable {
-  const ReportState({
+  const new({
     required this.year,
     required this.month,
     this.report,

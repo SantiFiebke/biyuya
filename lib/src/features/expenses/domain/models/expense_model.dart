@@ -1,7 +1,7 @@
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 
 class ExpenseModel extends Expense {
-  const ExpenseModel({
+  const new({
     required super.id,
     required super.amount,
     required super.date,
@@ -15,7 +15,7 @@ class ExpenseModel extends Expense {
     super.syncStatus,
   });
 
-  factory ExpenseModel.fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json) {
     final profiles = json['profiles'] as Map<String, dynamic>?;
 
     return ExpenseModel(

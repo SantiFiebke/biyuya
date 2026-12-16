@@ -6,12 +6,12 @@ enum ProjectStatus {
   completed('completed'),
   archived('archived');
 
-  const ProjectStatus(this.value);
+  new(this.value);
 
   final String value;
 
   // ignore: sort_constructors_first — factory para JSON con fallback.
-  factory ProjectStatus.fromJson(String? json) => json == null || json.isEmpty
+  factory fromJson(String? json) => json == null || json.isEmpty
       ? ProjectStatus.active
       : ProjectStatus.values.firstWhere(
           (status) => status.value == json,
@@ -26,7 +26,7 @@ enum ProjectStatus {
 /// [targetAmount] y [deadline] son opcionales: sin target el proyecto es un
 /// fondo libre (sin progreso porcentual ni ETA).
 class Project extends Equatable {
-  const Project({
+  const new({
     required this.id,
     required this.householdId,
     required this.name,

@@ -21,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockCategoryRepository extends Mock implements CategoryRepositoryBase {}
+class MockCategoryRepository extends Mock implements CategoryRepositoryBase;
 
 Future<void> _drain() async {
   await Future<void>.delayed(Duration.zero);

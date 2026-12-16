@@ -30,7 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl {}
+class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl;
 
 /// Session with no signed-in user — `_userUuid` must resolve to null.
 class FakeNullAuthSessionController extends AuthSessionController {
@@ -41,7 +41,7 @@ class FakeNullAuthSessionController extends AuthSessionController {
 /// [ExpenseSyncService] that appends `'flush'` to a shared log before running
 /// the real flush, so a test can assert flush-vs-report call ORDER.
 class OrderRecordingSyncService extends ExpenseSyncService {
-  OrderRecordingSyncService(super._repository, super._store, this.log);
+  new(super._repository, super._store, this.log);
 
   final List<String> log;
 
@@ -54,7 +54,7 @@ class OrderRecordingSyncService extends ExpenseSyncService {
 
 /// In-memory [PendingExpenseStore] — never touches SharedPreferences.
 class FakePendingExpenseStore extends PendingExpenseStore {
-  FakePendingExpenseStore([List<Expense> initial = const []])
+  new([List<Expense> initial = const []])
     : _items = [...initial];
 
   final List<Expense> _items;

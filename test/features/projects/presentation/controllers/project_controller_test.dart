@@ -17,11 +17,11 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
-class MockProjectRepository extends Mock implements ProjectRepositoryBase {}
+class MockProjectRepository extends Mock implements ProjectRepositoryBase;
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  FakePendingContributionStore([List<ProjectContribution> initial = const []])
+  new([List<ProjectContribution> initial = const []])
     : _items = [...initial];
 
   final List<ProjectContribution> _items;
@@ -52,7 +52,7 @@ class FakePendingContributionStore extends PendingContributionStore {
 
 /// [ContributionSyncService] that logs `'flush'` before running the real flush.
 class OrderRecordingSyncService extends ContributionSyncService {
-  OrderRecordingSyncService(super._repository, super._store, this.log);
+  new(super._repository, super._store, this.log);
 
   final List<String> log;
 

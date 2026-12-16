@@ -36,7 +36,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 enum _ExpenseTileAction { edit, delete }
 
 class ExpenseListView extends ConsumerStatefulWidget {
-  const ExpenseListView({super.key});
+  const new({super.key});
 
   @override
   ConsumerState<ExpenseListView> createState() => _ExpenseListViewState();
@@ -317,7 +317,7 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
 
 /// Pull-to-refresh wrapper around the list or empty/error state.
 class _ExpenseListArea extends StatelessWidget {
-  const _ExpenseListArea({
+  const new({
     required this.scrollController,
     required this.onRefresh,
     required this.error,
@@ -378,7 +378,7 @@ class _ExpenseListArea extends StatelessWidget {
 
 /// Floating action button for adding new expenses.
 class _FABView extends StatelessWidget {
-  const _FABView({required this.navigator});
+  const new({required this.navigator});
 
   final NavigatorBase navigator;
 
@@ -399,7 +399,7 @@ class _FABView extends StatelessWidget {
 
 /// Retry-sync button aligned right, shown only when pending sync exists.
 class _RetryBar extends StatelessWidget {
-  const _RetryBar({required this.onRetry});
+  const new({required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -424,7 +424,7 @@ class _RetryBar extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class FilterBar extends StatelessWidget {
-  const FilterBar({
+  const new({
     required this.selectedCategoryId,
     required this.hasDateFilter,
     required this.selectedUserUuid,
@@ -517,7 +517,7 @@ class FilterBar extends StatelessWidget {
 }
 
 class _FilterChipItem extends StatelessWidget {
-  const _FilterChipItem({
+  const new({
     required this.label,
     required this.icon,
     required this.selected,
@@ -561,7 +561,7 @@ class _FilterChipItem extends StatelessWidget {
 
 /// Lista paginada: tiles + footer con spinner mientras `isLoadingMore`.
 class _ExpenseListBody extends StatelessWidget {
-  const _ExpenseListBody({
+  const new({
     required this.expenses,
     required this.categories,
     required this.isLoadingMore,
@@ -621,7 +621,7 @@ class _ExpenseListBody extends StatelessWidget {
 }
 
 class ExpenseListTile extends StatelessWidget {
-  const ExpenseListTile({
+  const new({
     required this.expense,
     required this.category,
     required this.isDuplicate,
@@ -739,7 +739,7 @@ class ExpenseListTile extends StatelessWidget {
 }
 
 class _ExpenseSkeleton extends StatelessWidget {
-  const _ExpenseSkeleton();
+  const new();
 
   @override
   Widget build(BuildContext context) {

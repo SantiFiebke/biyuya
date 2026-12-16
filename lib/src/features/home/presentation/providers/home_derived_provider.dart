@@ -9,7 +9,7 @@ part 'home_derived_provider.g.dart';
 
 /// Derived shape consumed by widgets — pure data, no I/O.
 class HomeDerived {
-  const HomeDerived({
+  const new({
     required this.monthlyTotal,
     required this.recentSorted,
     required this.duplicateIds,

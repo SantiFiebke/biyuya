@@ -23,7 +23,7 @@ class FakeNullAuthSessionController extends AuthSessionController {
 /// Repository holding expenses across two months; filters by the requested
 /// (year, month) like the server does and records every call.
 class FakeExpenseRepository extends Fake implements ExpenseRepositoryBase {
-  FakeExpenseRepository(this.rows);
+  new(this.rows);
 
   final List<Expense> rows;
   final List<({int householdId, int year, int month})> calls = [];
@@ -44,7 +44,7 @@ class FakeExpenseRepository extends Fake implements ExpenseRepositoryBase {
 
 /// In-memory outbox — no SharedPreferences.
 class FakePendingExpenseStore extends PendingExpenseStore {
-  FakePendingExpenseStore(this._items);
+  new(this._items);
 
   final List<Expense> _items;
 

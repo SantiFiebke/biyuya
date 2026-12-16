@@ -14,7 +14,7 @@ part 'goals_monthly_report_provider.g.dart';
 /// Reporte mensual de metas: filas (proyecto + avance + neto del mes) y el
 /// total del mes.
 class GoalsMonthlyReport extends Equatable {
-  const GoalsMonthlyReport({
+  const new({
     required this.year,
     required this.month,
     required this.totalThisMonth,
@@ -50,7 +50,7 @@ class GoalsMonthlyReport extends Equatable {
 
 /// Un proyecto no archivado con su snapshot de avance y lo movido en el mes.
 class GoalMonthRow extends Equatable {
-  const GoalMonthRow({
+  const new({
     required this.project,
     required this.progress,
     required this.amountThisMonth,

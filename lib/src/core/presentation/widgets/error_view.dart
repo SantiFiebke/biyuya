@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Error state with illustration, title, optional message and retry button.
 class ErrorView extends StatelessWidget {
-  const ErrorView({
+  const new({
     this.title = 'Algo salió mal',
     this.message,
     this.retryLabel,

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Monto con el símbolo `$` más chico/atenuado y el número con peso.
 class AmountText extends StatelessWidget {
-  const AmountText({
+  const new({
     required this.amount,
     this.style,
     this.color,

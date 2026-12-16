@@ -4,7 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:multiple_result/multiple_result.dart';
 
 class IncomeFailure extends Equatable implements Failure {
-  const IncomeFailure(this.message);
+  const new(this.message);
 
   @override
   final String message;

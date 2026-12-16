@@ -33,7 +33,7 @@ String? _optionalAmountValidator(String? value) {
 
 /// Form de creación/edición de una meta (`project == null` ⇒ creación).
 class ProjectFormView extends ConsumerStatefulWidget {
-  const ProjectFormView({super.key, this.project});
+  const new({super.key, this.project});
 
   final Project? project;
 
@@ -257,7 +257,7 @@ class _ProjectFormViewState extends ConsumerState<ProjectFormView> {
 // ---------------------------------------------------------------------------
 
 class _NameCard extends StatelessWidget {
-  const _NameCard({required this.controller, required this.enabled});
+  const new({required this.controller, required this.enabled});
 
   final TextEditingController controller;
   final bool enabled;
@@ -285,7 +285,7 @@ class _NameCard extends StatelessWidget {
 }
 
 class _TargetAmountCard extends StatelessWidget {
-  const _TargetAmountCard({required this.controller, required this.enabled});
+  const new({required this.controller, required this.enabled});
 
   final TextEditingController controller;
   final bool enabled;
@@ -315,7 +315,7 @@ class _TargetAmountCard extends StatelessWidget {
 }
 
 class _DeadlineCard extends StatelessWidget {
-  const _DeadlineCard({
+  const new({
     required this.controller,
     required this.enabled,
     required this.onPick,
@@ -359,7 +359,7 @@ class _DeadlineCard extends StatelessWidget {
 }
 
 class _DescriptionCard extends StatelessWidget {
-  const _DescriptionCard({required this.controller, required this.enabled});
+  const new({required this.controller, required this.enabled});
 
   final TextEditingController controller;
   final bool enabled;
@@ -392,7 +392,7 @@ class _DescriptionCard extends StatelessWidget {
 }
 
 class _ColorSection extends StatelessWidget {
-  const _ColorSection({required this.selectedColor, required this.onSelected});
+  const new({required this.selectedColor, required this.onSelected});
 
   final Color? selectedColor;
   final ValueChanged<Color> onSelected;
@@ -416,7 +416,7 @@ class _ColorSection extends StatelessWidget {
 }
 
 class _IconSection extends StatelessWidget {
-  const _IconSection({
+  const new({
     required this.selectedIcon,
     required this.onIconSelected,
   });
@@ -442,7 +442,7 @@ class _IconSection extends StatelessWidget {
 }
 
 class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({
+  const new({
     required this.saving,
     required this.isEditing,
     required this.onSubmit,
@@ -477,7 +477,7 @@ class _SubmitButton extends StatelessWidget {
 }
 
 class _CancelButton extends StatelessWidget {
-  const _CancelButton({required this.saving});
+  const new({required this.saving});
 
   final bool saving;
 

@@ -12,7 +12,7 @@ enum _IncomeTileAction { edit, delete }
 
 /// Fila de la lista de ingresos: monto en verde de ingreso + badge pendiente.
 class IncomeListTile extends StatelessWidget {
-  const IncomeListTile({
+  const new({
     required this.income,
     required this.category,
     required this.onTap,

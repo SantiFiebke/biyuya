@@ -8,7 +8,7 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class ProjectRepositoryImpl implements ProjectRepositoryBase {
-  const ProjectRepositoryImpl(this._client);
+  const new(this._client);
 
   final supabase.SupabaseClient _client;
 

@@ -50,7 +50,7 @@ abstract final class ProjectEntrySheet {
 }
 
 class _ProjectEntrySheetBody extends ConsumerStatefulWidget {
-  const _ProjectEntrySheetBody({
+  const new({
     this.projectId,
     this.projectName,
     this.incomeId,
@@ -398,7 +398,7 @@ class _ProjectEntrySheetBodyState
 
 /// Selector Aporte | Retiro (48dp, accesible).
 class _DirectionSelector extends StatelessWidget {
-  const _DirectionSelector({
+  const new({
     required this.direction,
     required this.enabled,
     required this.onChanged,
@@ -445,7 +445,7 @@ class _DirectionSelector extends StatelessWidget {
 
 /// Monto grande centrado con preview de la acción.
 class _AmountHero extends StatelessWidget {
-  const _AmountHero({
+  const new({
     required this.controller,
     required this.direction,
     required this.enabled,
@@ -527,7 +527,7 @@ class _AmountHero extends StatelessWidget {
 
 /// Campo de fecha read-only con display humanizado.
 class _DateField extends StatelessWidget {
-  const _DateField({
+  const new({
     required this.formattedDate,
     required this.enabled,
     required this.onTap,
@@ -560,7 +560,7 @@ class _DateField extends StatelessWidget {
 
 /// Nota opcional del movimiento.
 class _DescriptionField extends StatelessWidget {
-  const _DescriptionField({required this.controller, required this.enabled});
+  const new({required this.controller, required this.enabled});
 
   final TextEditingController controller;
   final bool enabled;
@@ -594,7 +594,7 @@ class _DescriptionField extends StatelessWidget {
 
 /// Card read-only para el vínculo a un ingreso ya fijado.
 class _LinkedIncomeCard extends StatelessWidget {
-  const _LinkedIncomeCard({required this.label});
+  const new({required this.label});
 
   final String label;
 
@@ -614,7 +614,7 @@ class _LinkedIncomeCard extends StatelessWidget {
 
 /// Selector del ingreso del mes al que se vincula el aporte.
 class _IncomeLinkField extends ConsumerWidget {
-  const _IncomeLinkField({
+  const new({
     required this.now,
     required this.selectedIncomeId,
     required this.enabled,
@@ -695,7 +695,7 @@ class _IncomeLinkField extends ConsumerWidget {
 
 /// Estado del selector cuando no hay metas activas: ofrece crear una.
 class _NoActiveGoalsState extends StatelessWidget {
-  const _NoActiveGoalsState();
+  const new();
 
   @override
   Widget build(BuildContext context) {
@@ -732,7 +732,7 @@ class _NoActiveGoalsState extends StatelessWidget {
 
 /// Selector de meta activa (cuando el aporte nace de un ingreso).
 class _ProjectSelector extends ConsumerWidget {
-  const _ProjectSelector({
+  const new({
     required this.selectedProjectId,
     required this.enabled,
     required this.onChanged,

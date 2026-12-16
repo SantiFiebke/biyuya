@@ -24,7 +24,7 @@ enum AppRoute {
   reports('reports', '/reports'),
   profile('profile', '/profile');
 
-  const AppRoute(this.name, this.path);
+  new(this.name, this.path);
 
   final String name;
   final String path;

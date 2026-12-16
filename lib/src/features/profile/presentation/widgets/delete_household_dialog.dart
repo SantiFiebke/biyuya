@@ -12,7 +12,7 @@ Future<bool> showDeleteHouseholdDialog(
 }
 
 class _DeleteHouseholdDialog extends StatefulWidget {
-  const _DeleteHouseholdDialog({required this.householdName});
+  const new({required this.householdName});
 
   final String householdName;
 
