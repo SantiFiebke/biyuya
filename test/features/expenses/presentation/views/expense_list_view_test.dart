@@ -97,9 +97,10 @@ Override _emptyMembersOverride() => householdMembersProvider.overrideWithValue(
 /// reads `state.userUuid`/`categoryId`/`startDate` for the chips), so every
 /// emitted state carries them alongside the filtered items.
 class _FakeExpenseListController extends ExpenseListController {
-  _FakeExpenseListController(this._source);
+  _FakeExpenseListController(this._source, {this.hasLoadedOnce = true});
 
   final List<Expense> _source;
+  final bool hasLoadedOnce;
   int? _categoryId;
   String? _userUuid;
   DateTime? _startDate;
@@ -133,6 +134,7 @@ class _FakeExpenseListController extends ExpenseListController {
     startDate: _startDate,
     endDate: _endDate,
     userUuid: _userUuid,
+    hasLoadedOnce: hasLoadedOnce,
   );
 
   @override
@@ -186,8 +188,10 @@ class _FakeExpenseListController extends ExpenseListController {
       setFilters(clearCategory: true, clearDates: true, clearUser: true);
 }
 
-Override _listOverride(List<Expense> expenses) => expenseListControllerProvider
-    .overrideWith(() => _FakeExpenseListController(expenses));
+Override _listOverride(List<Expense> expenses, {bool hasLoadedOnce = true}) =>
+    expenseListControllerProvider.overrideWith(
+      () => _FakeExpenseListController(expenses, hasLoadedOnce: hasLoadedOnce),
+    );
 
 void main() {
   setUpAll(() {
@@ -383,6 +387,34 @@ void main() {
         find.widgetWithText(FilledButton, 'Registrar gasto'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('shows skeleton while the first load is pending', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ExpenseListView(),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            _listOverride(const [], hasLoadedOnce: false),
+            expenseControllerProvider.overrideWithValue(
+              const AsyncData<List<Expense>>([]),
+            ),
+            _settingsOverride(),
+            _emptyMembersOverride(),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Todavía no hay gastos'), findsNothing);
+      // _ExpenseSkeleton renders 6 placeholder ListTiles with CircleAvatars.
+      expect(find.byType(ListTile), findsNWidgets(6));
+      expect(find.byType(CircleAvatar), findsNWidgets(6));
     });
 
     testWidgets('shows FAB for creating new expense', (tester) async {
@@ -809,13 +841,17 @@ void main() {
     List<Override> baseOverrides({
       required List<Expense> source,
       required ExpenseController Function() controller,
+      _FakeExpenseListController? listController,
     }) => [
       categoryControllerProvider.overrideWithValue(
         AsyncData<List<Category>>(_testCategories),
       ),
       // Same source instance: the recording controller mutates it on delete
-      // and the list fake re-reads it on the view's post-delete refresh().
-      _listOverride(source),
+      // and invokes the list fake's refresh callback.
+      if (listController == null)
+        _listOverride(source)
+      else
+        expenseListControllerProvider.overrideWith(() => listController),
       expenseControllerProvider.overrideWith(controller),
       _settingsOverride(),
       _emptyMembersOverride(),
@@ -867,11 +903,19 @@ void main() {
       tester,
     ) async {
       final source = List<Expense>.of(_testExpenses);
-      final fake = _RecordingExpenseController(source);
+      final listFake = _FakeExpenseListController(source);
+      final fake = _RecordingExpenseController(
+        source,
+        onDeleted: listFake.refresh,
+      );
       await tester.pumpWidget(
         wrapTest(
           child: const ExpenseListView(),
-          overrides: baseOverrides(source: source, controller: () => fake),
+          overrides: baseOverrides(
+            source: source,
+            controller: () => fake,
+            listController: listFake,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1203,11 +1247,12 @@ void main() {
 }
 
 class _RecordingExpenseController extends ExpenseController {
-  _RecordingExpenseController(this.source);
+  _RecordingExpenseController(this.source, {this.onDeleted});
 
   /// Shared with the list fake: deleting mutates the same list the paginated
-  /// controller re-reads on the view's post-delete refresh().
+  /// controller re-reads on [onDeleted] (controller refresh preserving filters).
   final List<Expense> source;
+  final Future<void> Function()? onDeleted;
   final List<int> deletedIds = [];
 
   @override
@@ -1218,6 +1263,7 @@ class _RecordingExpenseController extends ExpenseController {
     deletedIds.add(id);
     source.removeWhere((e) => e.id == id);
     state = AsyncData(List.of(source));
+    await onDeleted?.call();
     return true;
   }
 }

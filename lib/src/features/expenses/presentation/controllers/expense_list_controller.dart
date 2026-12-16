@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
+import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:equatable/equatable.dart';
+import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'expense_list_controller.g.dart';
@@ -22,6 +24,7 @@ class ExpenseListState extends Equatable {
     this.endDate,
     this.userUuid,
     this.offset = 0,
+    this.hasLoadedOnce = false,
   });
 
   /// Gastos cargados: pendientes del outbox primero, luego las páginas.
@@ -51,6 +54,10 @@ class ExpenseListState extends Equatable {
   /// Offset de la siguiente página a pedir al servidor.
   final int offset;
 
+  /// true cuando la primera carga del controller terminó (éxito o error).
+  /// La vista lo usa para distinguir "cargando" de "lista vacía".
+  final bool hasLoadedOnce;
+
   ExpenseListState copyWith({
     List<Expense>? items,
     bool? hasMore,
@@ -62,6 +69,7 @@ class ExpenseListState extends Equatable {
     DateTime? endDate,
     String? userUuid,
     int? offset,
+    bool? hasLoadedOnce,
     bool clearCategory = false,
     bool clearDates = false,
     bool clearUser = false,
@@ -77,6 +85,7 @@ class ExpenseListState extends Equatable {
       endDate: clearDates ? null : (endDate ?? this.endDate),
       userUuid: clearUser ? null : (userUuid ?? this.userUuid),
       offset: offset ?? this.offset,
+      hasLoadedOnce: hasLoadedOnce ?? this.hasLoadedOnce,
     );
   }
 
@@ -91,6 +100,7 @@ class ExpenseListState extends Equatable {
     endDate,
     userUuid,
     offset,
+    hasLoadedOnce,
   ];
 }
 
@@ -134,7 +144,11 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
     final householdId = _householdId();
     if (householdId == null) {
       _loading = false;
-      state = state.copyWith(items: const <Expense>[], clearError: true);
+      state = state.copyWith(
+        items: const <Expense>[],
+        clearError: true,
+        hasLoadedOnce: true,
+      );
       return;
     }
 
@@ -142,28 +156,12 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
     state = state.copyWith(clearError: true);
 
     final pending = await ref.read(pendingExpenseStoreProvider).load();
-    if (!ref.mounted) {
-      return;
-    }
-    if (isStale(token)) {
+    if (!ref.mounted || isStale(token)) {
       return;
     }
 
-    final result = await ref
-        .read(expenseRepositoryProvider)
-        .getExpensesPage(
-          householdId: householdId,
-          limit: pageSize,
-          offset: 0,
-          categoryId: state.categoryId,
-          startDate: state.startDate,
-          endDate: state.endDate,
-          userUuid: state.userUuid,
-        );
-    if (!ref.mounted) {
-      return;
-    }
-    if (isStale(token)) {
+    final result = await _fetchPage(householdId: householdId, offset: 0);
+    if (!ref.mounted || isStale(token)) {
       return;
     }
     _loading = false;
@@ -176,10 +174,15 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
           offset: page.length,
           isLoadingMore: false,
           clearError: true,
+          hasLoadedOnce: true,
         );
       },
       (failure) {
-        state = state.copyWith(error: failure, isLoadingMore: false);
+        state = state.copyWith(
+          error: failure,
+          isLoadingMore: false,
+          hasLoadedOnce: true,
+        );
       },
     );
   }
@@ -201,17 +204,10 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
       return;
     }
 
-    final result = await ref
-        .read(expenseRepositoryProvider)
-        .getExpensesPage(
-          householdId: householdId,
-          limit: pageSize,
-          offset: state.offset,
-          categoryId: state.categoryId,
-          startDate: state.startDate,
-          endDate: state.endDate,
-          userUuid: state.userUuid,
-        );
+    final result = await _fetchPage(
+      householdId: householdId,
+      offset: state.offset,
+    );
     if (!ref.mounted) {
       return;
     }
@@ -275,6 +271,24 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
   /// householdId de la sesión; null si no hay sesión/household (lista vacía).
   int? _householdId() =>
       ref.read(authSessionControllerProvider).value?.householdIdValue;
+
+  /// Una página del servidor con los filtros vigentes en el estado.
+  Future<Result<List<Expense>, ExpenseFailure>> _fetchPage({
+    required int householdId,
+    required int offset,
+  }) {
+    return ref
+        .read(expenseRepositoryProvider)
+        .getExpensesPage(
+          householdId: householdId,
+          limit: pageSize,
+          offset: offset,
+          categoryId: state.categoryId,
+          startDate: state.startDate,
+          endDate: state.endDate,
+          userUuid: state.userUuid,
+        );
+  }
 
   /// Pendientes (outbox) primero + página del servidor, sin duplicar filas que
   /// ya están en el outbox por `clientId`.

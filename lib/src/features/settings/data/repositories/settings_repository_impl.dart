@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/network/network_timeout.dart';
+import 'package:biyuya/src/features/settings/data/local/settings_cache.dart';
 import 'package:biyuya/src/features/settings/data/models/user_settings_model.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/domain/repositories/settings_repository_base.dart';
@@ -6,9 +7,13 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class SettingsRepositoryImpl implements SettingsRepositoryBase {
-  const SettingsRepositoryImpl(this._client);
+  const SettingsRepositoryImpl(
+    this._client, [
+    this._cache = const SettingsCache(),
+  ]);
 
   final supabase.SupabaseClient _client;
+  final SettingsCache _cache;
 
   @override
   Future<Result<UserSettings, SettingsFailure>> getSettings() async {
@@ -25,11 +30,16 @@ class SettingsRepositoryImpl implements SettingsRepositoryBase {
           .maybeSingle()
           .timeout(kNetworkTimeout);
 
-      if (data == null) {
-        return Success(UserSettingsModel.defaults());
-      }
-      return Success(UserSettingsModel.fromJson(data));
+      final settings = data == null
+          ? UserSettingsModel.defaults()
+          : UserSettingsModel.fromJson(data);
+      await _cache.save(uid, settings);
+      return Success(settings);
     } on Exception catch (e) {
+      final cached = await _cache.load(uid);
+      if (cached != null) {
+        return Success(cached);
+      }
       return Error(SettingsFailure('Error al obtener la configuración: $e'));
     }
   }
@@ -60,6 +70,7 @@ class SettingsRepositoryImpl implements SettingsRepositoryBase {
             'updated_at': DateTime.now().toUtc().toIso8601String(),
           }, onConflict: 'user_id')
           .timeout(kNetworkTimeout);
+      await _cache.save(uid, settings);
       return const Success(null);
     } on Exception catch (e) {
       return Error(SettingsFailure('Error al guardar la configuración: $e'));

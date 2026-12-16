@@ -7,6 +7,7 @@ import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
+import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/expense_merge.dart';
 import 'package:biyuya/src/features/expenses/domain/expense_totals.dart';
@@ -15,10 +16,13 @@ import 'package:biyuya/src/features/expenses/presentation/controllers/expense_li
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
+import 'package:logger/logger.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
 part 'expense_controller.g.dart';
+
+final _log = Logger(printer: PrettyPrinter(methodCount: 0));
 
 @riverpod
 class ExpenseController extends _$ExpenseController with RequestGuard {
@@ -47,8 +51,16 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
       }
       _syncFeaturedCategories(state.value ?? const <Expense>[]);
     });
-    unawaited(Future.microtask(_loadExpenses));
-    return const AsyncData([]);
+    unawaited(
+      Future.microtask(() async {
+        try {
+          await _loadExpenses();
+        } on Object catch (error, stackTrace) {
+          _log.w('Expenses load failed', error: error, stackTrace: stackTrace);
+        }
+      }),
+    );
+    return const AsyncLoading();
   }
 
   /// Default load: current month only — monthly total, recent entries and
@@ -63,6 +75,9 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
     required int year,
     required int month,
   }) async {
+    if (!ref.mounted) {
+      return;
+    }
     final token = startRequest();
     final householdId = ref
         .read(authSessionControllerProvider)
@@ -73,17 +88,14 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
       return;
     }
 
-    final pending = await ref.read(pendingExpenseStoreProvider).load();
-    if (!ref.mounted) {
-      return;
-    }
-    if (isStale(token)) {
-      return;
-    }
-
-    state = const AsyncLoading();
     final repository = ref.read(expenseRepositoryProvider);
-    final result = await repository.getExpensesByMonth(
+    // Start network immediately so cache/pending reads overlap with it.
+    final networkFuture = repository.getExpensesByMonth(
+      householdId: householdId,
+      year: year,
+      month: month,
+    );
+    final cached = await const ExpenseMonthCache().load(
       householdId: householdId,
       year: year,
       month: month,
@@ -91,12 +103,30 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
     if (!ref.mounted) {
       return;
     }
-    if (isStale(token)) {
+    final pending = await ref.read(pendingExpenseStoreProvider).load();
+    if (!ref.mounted || isStale(token)) {
+      return;
+    }
+
+    final hasCache = cached != null;
+    if (hasCache) {
+      _emitExpenses(mergeExpensesByDateDesc(cached, pending));
+    } else {
+      state = const AsyncLoading();
+    }
+
+    final result = await networkFuture;
+    if (!ref.mounted || isStale(token)) {
       return;
     }
     result.when(
       (synced) => _merge(synced, pending),
-      (failure) => _emitLoadFailure(failure, pending),
+      // Keep cached+pending visible instead of replacing with an empty error.
+      (failure) {
+        if (!hasCache) {
+          _emitLoadFailure(failure, pending);
+        }
+      },
     );
   }
 
@@ -173,10 +203,7 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
   Future<void> _reloadMerge() async {
     final token = startRequest();
     final pending = await ref.read(pendingExpenseStoreProvider).load();
-    if (!ref.mounted) {
-      return;
-    }
-    if (isStale(token)) {
+    if (!ref.mounted || isStale(token)) {
       return;
     }
     final householdId = ref
@@ -196,10 +223,7 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
           year: now.year,
           month: now.month,
         );
-    if (!ref.mounted) {
-      return;
-    }
-    if (isStale(token)) {
+    if (!ref.mounted || isStale(token)) {
       return;
     }
     result.when(
@@ -210,16 +234,43 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
 
   /// Single choke point for derived state: report (refrescado sin perder el
   /// mes seleccionado, solo si ya está vivo) + la lista paginada.
-  /// Sin invalidar [expenseListControllerProvider] la vista lista mantiene
-  /// items viejos (su guard de carga inicial saltea el refresh).
+  /// La lista se refresca (no se invalida): invalidar reconstruiría el
+  /// controller y `build()` borraría filtros y paginación del usuario.
   void _invalidateDerived() {
-    ref.invalidate(expenseListControllerProvider);
+    _refreshExpenseList();
     // ref.exists: leer `.notifier` crearía el provider. Crear el reporte en el
     // arranque (retrySync via listener de conectividad) hacía que su refresh()
     // compitiera con build() y quedara atascado en AsyncLoading.
     if (ref.read(reportControllerProvider.exists)) {
-      unawaited(ref.read(reportControllerProvider.notifier).refresh());
+      unawaited(
+        ref.read(reportControllerProvider.notifier).refresh()
+        // Fire-and-forget: un fallo del reporte no debe escapar como error
+        // no manejado fuera de `Result`.
+        .catchError((Object error, StackTrace stackTrace) {
+          _log.w('Report refresh failed', error: error, stackTrace: stackTrace);
+        }),
+      );
     }
+  }
+
+  /// Refresca la lista paginada conservando filtros y paginación.
+  /// No-op si la vista lista nunca se montó (`exists` evita crearla).
+  void _refreshExpenseList() {
+    if (!ref.read(expenseListControllerProvider.exists)) {
+      return;
+    }
+    unawaited(
+      ref.read(expenseListControllerProvider.notifier).refresh()
+      // Fire-and-forget: un fallo de la lista no debe escapar como error
+      // no manejado fuera de `Result` ni pisar el estado del controller.
+      .catchError((Object error, StackTrace stackTrace) {
+        _log.w(
+          'Expense list refresh failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }),
+    );
   }
 
   /// Flushes the outbox, refreshes state and reports.
@@ -263,9 +314,10 @@ class ExpenseController extends _$ExpenseController with RequestGuard {
       return false;
     }
     _emitExpenses([pendingExpense, ...previous]);
-    // El reporte se refresca en retrySync(), DESPUÉS del flush: invalidarlo
-    // acá dispara un refetch que compite con el insert y queda stale.
-    ref.invalidate(expenseListControllerProvider);
+    // La lista se refresca preservando filtros/paginación (invalidarla los
+    // borraría). El reporte se refresca en retrySync(), DESPUÉS del flush:
+    // hacerlo acá dispara un refetch que compite con el insert y queda stale.
+    _refreshExpenseList();
     unawaited(retrySync());
     return true;
   }

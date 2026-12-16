@@ -26,6 +26,18 @@ class _MockFilterBuilder extends Mock
 class _MockTransformBuilder extends Mock
     implements supabase.PostgrestTransformBuilder<Map<String, dynamic>> {}
 
+class _MockAuthState extends Mock implements supabase.AuthState {}
+
+class _MockSession extends Mock implements supabase.Session {}
+
+class _MockUser extends Mock implements supabase.User {}
+
+Future<void> _settle() async {
+  for (var i = 0; i < 10; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,7 +48,7 @@ void main() {
     lastName: 'Lovelace',
   );
 
-  // Has a household: exposes the ProfileCache round-trip bug (see below).
+  // Has a household: verifies the householdId survives a cache round-trip.
   const cachedProfileWithHousehold = UserProfileModel(
     id: 'user-1',
     name: 'Ada',
@@ -56,6 +68,39 @@ void main() {
 
   AuthRepositoryImpl buildRepository() =>
       AuthRepositoryImpl(client, const ProfileCache(), const CategoryCache());
+
+  supabase.AuthState authEventWithUser(String userId, {bool expired = false}) {
+    final user = _MockUser();
+    when(() => user.id).thenReturn(userId);
+    final session = _MockSession();
+    when(() => session.user).thenReturn(user);
+    when(() => session.isExpired).thenReturn(expired);
+    final event = _MockAuthState();
+    when(() => event.session).thenReturn(session);
+    return event;
+  }
+
+  supabase.AuthState authEventWithoutSession() {
+    final event = _MockAuthState();
+    when(() => event.session).thenReturn(null);
+    return event;
+  }
+
+  void stubProfileQuery({
+    required String userId,
+    required Future<Map<String, dynamic>> Function() response,
+  }) {
+    final queryBuilder = _MockQueryBuilder();
+    final filterBuilder = _MockFilterBuilder();
+    final transformBuilder = _MockTransformBuilder();
+    when(() => client.from('profiles')).thenAnswer((_) => queryBuilder);
+    when(queryBuilder.select).thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.eq('id', userId)).thenAnswer((_) => filterBuilder);
+    when(filterBuilder.single).thenAnswer((_) => transformBuilder);
+    when(
+      () => transformBuilder.timeout(kNetworkTimeout),
+    ).thenAnswer((_) => response());
+  }
 
   group('AuthRepositoryImpl.getUserProfile offline fallback', () {
     test('returns cached profile when remote call throws', () async {
@@ -148,6 +193,220 @@ void main() {
         expect(result!.isSuccess(), isTrue);
         expect(result!.when((p) => p, (_) => null), cachedProfile);
       });
+    });
+  });
+
+  group('AuthRepositoryImpl.onAuthStateChanged cache-first', () {
+    const updatedProfile = UserProfileModel(
+      id: 'user-1',
+      name: 'Ada Updated',
+      lastName: 'Lovelace',
+      householdId: '42',
+    );
+    const updatedJson = <String, dynamic>{
+      'id': 'user-1',
+      'name': 'Ada Updated',
+      'last_name': 'Lovelace',
+      'household_id': '42',
+    };
+
+    test('emits cached profile before network resolves, then update', () async {
+      await const ProfileCache().save(cachedProfile);
+      final network = Completer<Map<String, dynamic>>();
+      stubProfileQuery(userId: 'user-1', response: () => network.future);
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1'));
+      await _settle();
+
+      expect(errors, isEmpty);
+      expect(events, [cachedProfile]);
+
+      network.complete(updatedJson);
+      await _settle();
+
+      expect(errors, isEmpty);
+      expect(events, [cachedProfile, updatedProfile]);
+    });
+
+    test(
+      'transient failure after cache keeps profile and emits no error',
+      () async {
+        await const ProfileCache().save(cachedProfile);
+        stubProfileQuery(
+          userId: 'user-1',
+          response: () =>
+              Future<Map<String, dynamic>>.error(Exception('network timeout')),
+        );
+        final authStates = StreamController<supabase.AuthState>();
+        when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+        final events = <UserProfile?>[];
+        final errors = <Object>[];
+        final sub = buildRepository().onAuthStateChanged.listen(
+          events.add,
+          onError: errors.add,
+        );
+        addTearDown(() async {
+          await sub.cancel();
+          await authStates.close();
+        });
+
+        authStates.add(authEventWithUser('user-1'));
+        await _settle();
+
+        expect(errors, isEmpty);
+        expect(events, [cachedProfile]);
+      },
+    );
+
+    test('without cache, transient failure surfaces a stream error', () async {
+      stubProfileQuery(
+        userId: 'user-1',
+        response: () =>
+            Future<Map<String, dynamic>>.error(Exception('network timeout')),
+      );
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1'));
+      await _settle();
+
+      expect(events, isEmpty);
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<AuthFailure>());
+      expect((errors.single as AuthFailure).isTransient, isTrue);
+    });
+
+    test('without cache, non-transient failure yields null', () async {
+      stubProfileQuery(
+        userId: 'user-1',
+        response: () =>
+            Future<Map<String, dynamic>>.error(Exception('permission denied')),
+      );
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1'));
+      await _settle();
+
+      expect(errors, isEmpty);
+      expect(events, [null]);
+    });
+
+    test('expired session emits nothing and skips network', () async {
+      await const ProfileCache().save(cachedProfile);
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1', expired: true));
+      await _settle();
+
+      expect(errors, isEmpty);
+      expect(events, isEmpty);
+      verifyNever(() => client.from(any()));
+    });
+
+    test('expired session then valid event emits cached and update', () async {
+      await const ProfileCache().save(cachedProfile);
+      final network = Completer<Map<String, dynamic>>();
+      stubProfileQuery(userId: 'user-1', response: () => network.future);
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1', expired: true));
+      await _settle();
+      expect(events, isEmpty);
+
+      authStates.add(authEventWithUser('user-1'));
+      await _settle();
+      expect(errors, isEmpty);
+      expect(events, [cachedProfile]);
+
+      network.complete(updatedJson);
+      await _settle();
+      expect(events, [cachedProfile, updatedProfile]);
+    });
+
+    test('expired session then signed-out null emits null', () async {
+      final authStates = StreamController<supabase.AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => authStates.stream);
+
+      final events = <UserProfile?>[];
+      final errors = <Object>[];
+      final sub = buildRepository().onAuthStateChanged.listen(
+        events.add,
+        onError: errors.add,
+      );
+      addTearDown(() async {
+        await sub.cancel();
+        await authStates.close();
+      });
+
+      authStates.add(authEventWithUser('user-1', expired: true));
+      await _settle();
+      expect(events, isEmpty);
+
+      authStates.add(authEventWithoutSession());
+      await _settle();
+      expect(errors, isEmpty);
+      expect(events, [null]);
     });
   });
 

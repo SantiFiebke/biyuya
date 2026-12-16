@@ -50,7 +50,7 @@ class HomeView extends ConsumerWidget {
         (settings?.debtSettlementEnabled ?? false) || monthProjectionEnabled;
     final dismissed = settings?.firstStepsDismissed ?? false;
     final allDone = hasExpenses && hasMembers && featureEnabled;
-    final showChecklist = !dismissed && !allDone;
+    final showChecklist = !dismissed && !allDone && !expenses.isLoading;
 
     // Reactive derived state — computed once, re-evaluated when inputs change.
     final homeDerived = ref.watch(homeDerivedProvider);

@@ -36,31 +36,29 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
     required List<Category> categories,
   }) async {
     try {
-      final currentExpenses = _unwrap(
-        await _expenseRepository.getExpensesByMonth(
-          householdId: householdId,
-          year: year,
-          month: month,
-        ),
+      final currentExpensesFuture = _expenseRepository.getExpensesByMonth(
+        householdId: householdId,
+        year: year,
+        month: month,
       );
 
       final previousMonth = month == 1 ? 12 : month - 1;
       final previousYear = month == 1 ? year - 1 : year;
-      final previousExpenses = _unwrap(
-        await _expenseRepository.getExpensesByMonth(
-          householdId: householdId,
-          year: previousYear,
-          month: previousMonth,
-        ),
+      final previousExpensesFuture = _expenseRepository.getExpensesByMonth(
+        householdId: householdId,
+        year: previousYear,
+        month: previousMonth,
       );
 
-      final incomes = _unwrap(
-        await _incomeRepository.getIncomesByMonth(
-          householdId: householdId,
-          year: year,
-          month: month,
-        ),
+      final incomesFuture = _incomeRepository.getIncomesByMonth(
+        householdId: householdId,
+        year: year,
+        month: month,
       );
+
+      final currentExpenses = _unwrap(await currentExpensesFuture);
+      final previousExpenses = _unwrap(await previousExpensesFuture);
+      final incomes = _unwrap(await incomesFuture);
 
       return Success(
         _buildMonthly(
@@ -139,55 +137,59 @@ class ReportRepositoryImpl implements ReportRepositoryBase {
       householdId: householdId,
     );
 
-    return await result.when<Future<Result<WeeklyReport, ReportFailure>>>(
-      (expenses) async {
-        // ponytail: un solo fetch de todos los gastos del hogar y filtro en
-        // memoria; una semana cruza meses, así que getExpensesByMonth no sirve.
-        // Si el volumen crece, pasar a getExpensesPage con rango de fechas.
-        final weekEnd = weekStart.add(const Duration(days: 7));
-        final previousStart = weekStart.subtract(const Duration(days: 7));
-
-        final currentWeek = expenses
-            .where(
-              (e) => !e.date.isBefore(weekStart) && e.date.isBefore(weekEnd),
-            )
-            .toList();
-        final previousWeek = expenses
-            .where(
-              (e) =>
-                  !e.date.isBefore(previousStart) && e.date.isBefore(weekStart),
-            )
-            .toList();
-
-        final excludedIds = excludedCategoryIds(categories);
-        final total = sumCountableExpenses(currentWeek, excludedIds);
-        final previousWeekTotal = sumCountableExpenses(
-          previousWeek,
-          excludedIds,
-        );
-        final variation = previousWeekTotal > 0
-            ? ((total - previousWeekTotal) / previousWeekTotal) * 100
-            : 0.0;
-
-        return Success(
-          WeeklyReport(
-            weekStart: weekStart,
-            weekEnd: weekEnd,
-            total: total,
-            previousWeekTotal: previousWeekTotal,
-            variation: variation,
-            breakdowns: _calculateWeeklyBreakdowns(
-              expenses: currentWeek,
-              categories: categories,
-            ),
-            year: weekStart.year,
-            week: _weekOfYear(weekStart),
-          ),
-        );
-      },
-      (failure) => Future.syncValue(
-        Error<WeeklyReport, ReportFailure>(ReportFailure(failure.message)),
+    return switch (result) {
+      Success(:final success) => Success(
+        _buildWeeklyReport(
+          expenses: success,
+          weekStart: weekStart,
+          categories: categories,
+        ),
       ),
+      Error(:final error) => Error<WeeklyReport, ReportFailure>(
+        ReportFailure(error.message),
+      ),
+    };
+  }
+
+  WeeklyReport _buildWeeklyReport({
+    required List<Expense> expenses,
+    required DateTime weekStart,
+    required List<Category> categories,
+  }) {
+    // ponytail: un solo fetch de todos los gastos del hogar y filtro en
+    // memoria; una semana cruza meses, así que getExpensesByMonth no sirve.
+    // Si el volumen crece, pasar a getExpensesPage con rango de fechas.
+    final weekEnd = weekStart.add(const Duration(days: 7));
+    final previousStart = weekStart.subtract(const Duration(days: 7));
+
+    final currentWeek = expenses
+        .where((e) => !e.date.isBefore(weekStart) && e.date.isBefore(weekEnd))
+        .toList();
+    final previousWeek = expenses
+        .where(
+          (e) => !e.date.isBefore(previousStart) && e.date.isBefore(weekStart),
+        )
+        .toList();
+
+    final excludedIds = excludedCategoryIds(categories);
+    final total = sumCountableExpenses(currentWeek, excludedIds);
+    final previousWeekTotal = sumCountableExpenses(previousWeek, excludedIds);
+    final variation = previousWeekTotal > 0
+        ? ((total - previousWeekTotal) / previousWeekTotal) * 100
+        : 0.0;
+
+    return WeeklyReport(
+      weekStart: weekStart,
+      weekEnd: weekEnd,
+      total: total,
+      previousWeekTotal: previousWeekTotal,
+      variation: variation,
+      breakdowns: _calculateWeeklyBreakdowns(
+        expenses: currentWeek,
+        categories: categories,
+      ),
+      year: weekStart.year,
+      week: _weekOfYear(weekStart),
     );
   }
 

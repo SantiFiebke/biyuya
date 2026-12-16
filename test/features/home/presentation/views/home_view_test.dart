@@ -55,6 +55,7 @@ const List<UserProfile> _twoMembers = [
 List<Override> _baseOverrides({
   HouseholdData? householdData = const HouseholdData(name: 'Mi Hogar'),
   List<Expense> expenses = const [],
+  AsyncValue<List<Expense>>? expensesState,
   List<Category> categories = const [],
   UserSettings settings = const UserSettings(),
   List<UserProfile> members = const [_singleMember],
@@ -63,7 +64,7 @@ List<Override> _baseOverrides({
   return [
     authSessionControllerProvider.overrideWith(FakeAuthSessionController.new),
     expenseControllerProvider.overrideWithValue(
-      AsyncData<List<Expense>>(expenses),
+      expensesState ?? AsyncData<List<Expense>>(expenses),
     ),
     categoryControllerProvider.overrideWithValue(
       AsyncData<List<Category>>(categories),
@@ -234,6 +235,26 @@ void main() {
       await _pumpHome(tester);
 
       expect(find.text('Todavía no hay gastos'), findsOneWidget);
+    });
+
+    testWidgets('shows skeleton instead of empty state while loading', (
+      tester,
+    ) async {
+      await _pumpHome(
+        tester,
+        overrides: _baseOverrides(
+          settings: const UserSettings(firstStepsDismissed: true),
+          expensesState: const AsyncLoading<List<Expense>>(),
+        ),
+      );
+
+      expect(
+        find.text('Todavía no hay gastos', skipOffstage: false),
+        findsNothing,
+      );
+      // Skeleton renders 4 placeholder ListTiles with CircleAvatar leads.
+      expect(find.byType(ListTile, skipOffstage: false), findsNWidgets(4));
+      expect(find.byType(CircleAvatar, skipOffstage: false), findsNWidgets(4));
     });
 
     testWidgets('shows pending badge only for non-synced recent expense', (
@@ -422,6 +443,18 @@ void main() {
           expenses: [makeExpense(date: DateTime.now())],
           members: _twoMembers,
           settings: const UserSettings(monthProjectionEnabled: true),
+        ),
+      );
+
+      expect(find.byType(FirstStepsChecklist), findsNothing);
+      expect(find.text('Primeros pasos'), findsNothing);
+    });
+
+    testWidgets('hidden while expenses are loading', (tester) async {
+      await _pumpHome(
+        tester,
+        overrides: _baseOverrides(
+          expensesState: const AsyncLoading<List<Expense>>(),
         ),
       );
 

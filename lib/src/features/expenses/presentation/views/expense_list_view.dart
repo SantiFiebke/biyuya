@@ -45,14 +45,6 @@ class ExpenseListView extends ConsumerStatefulWidget {
 class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
   final ScrollController _scrollController = ScrollController();
 
-  /// El controller auto-refresca al construirse y no expone flag de loading,
-  /// así que el view re-emite refresh() (en un microtask posterior al del
-  /// controller) y lo espera para saber cuándo llegó la primera página.
-  /// ponytail: el guard de epoch del controller descarta su carga en vuelo —
-  /// sin request extra, solo una segunda lectura del outbox.
-  bool _initialLoadStarted = false;
-  bool _initialLoadDone = false;
-
   @override
   void initState() {
     super.initState();
@@ -83,30 +75,6 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
 
   Future<void> _refresh() {
     return ref.read(expenseListControllerProvider.notifier).refresh();
-  }
-
-  void _startInitialLoad() {
-    if (_initialLoadStarted) {
-      return;
-    }
-    _initialLoadStarted = true;
-    // Vuelta a la pantalla con página ya cargada: no recargar.
-    if (ref.read(expenseListControllerProvider).items.isNotEmpty) {
-      _initialLoadDone = true;
-      return;
-    }
-    unawaited(Future.microtask(_settleInitialLoad));
-  }
-
-  Future<void> _settleInitialLoad() async {
-    if (!mounted) {
-      return;
-    }
-    await _refresh();
-    if (!mounted || _initialLoadDone) {
-      return;
-    }
-    setState(() => _initialLoadDone = true);
   }
 
   void _clearFilters() {
@@ -208,17 +176,13 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
   }
 
   Future<void> _retrySync() async {
+    // El controller refresca la lista preservando filtros vía retrySync().
     await ref.read(expenseControllerProvider.notifier).retrySync();
-    if (!mounted) {
-      return;
-    }
-    await _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
     final listState = ref.watch(expenseListControllerProvider);
-    _startInitialLoad();
 
     final asyncMembers = ref.watch(householdMembersProvider);
     final members = asyncMembers.value ?? [];
@@ -303,7 +267,7 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
             onRefresh: _refresh,
             error: listState.error,
             itemCount: listState.items.length,
-            initialLoadDone: _initialLoadDone,
+            hasLoadedOnce: listState.hasLoadedOnce,
             expenses: listState.items,
             categories: categories,
             isLoadingMore: listState.isLoadingMore,
@@ -336,12 +300,10 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
       isDestructive: true,
     );
     if (confirmed) {
+      // deleteExpense ya refresca la lista preservando filtros.
       final ok = await ref
           .read(expenseControllerProvider.notifier)
           .deleteExpense(id: expense.id);
-      if (ok) {
-        await ref.read(expenseListControllerProvider.notifier).refresh();
-      }
       if (ok && context.mounted) {
         context.showSuccessSnackBar('Gasto eliminado');
       }
@@ -360,7 +322,7 @@ class _ExpenseListArea extends StatelessWidget {
     required this.onRefresh,
     required this.error,
     required this.itemCount,
-    required this.initialLoadDone,
+    required this.hasLoadedOnce,
     required this.expenses,
     required this.categories,
     required this.isLoadingMore,
@@ -373,7 +335,7 @@ class _ExpenseListArea extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Object? error;
   final int itemCount;
-  final bool initialLoadDone;
+  final bool hasLoadedOnce;
   final List<Expense> expenses;
   final List<Category> categories;
   final bool isLoadingMore;
@@ -393,7 +355,7 @@ class _ExpenseListArea extends StatelessWidget {
                 onRetry: () => unawaited(onRefresh()),
               )
             : itemCount == 0
-            ? initialLoadDone
+            ? hasLoadedOnce
                   ? EmptyView(
                       title: 'Todavía no hay gastos',
                       message: 'Registrá tu primer gasto para empezar',

@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:biyuya/src/core/domain/entities/user_profile.dart';
+import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
+import 'package:biyuya/src/features/settings/data/local/settings_cache.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/domain/repositories/settings_repository_base.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
@@ -5,8 +10,24 @@ import 'package:biyuya/src/features/settings/provider/settings_repository_provid
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multiple_result/multiple_result.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/test_helpers.dart';
+
+class _UserOneAuthSession extends AuthSessionController {
+  @override
+  FutureOr<UserProfile?> build() => const UserProfile(
+    id: 'user-1',
+    name: 'Test',
+    lastName: 'User',
+    householdId: '1',
+  );
+}
+
+class _NullAuthSession extends AuthSessionController {
+  @override
+  FutureOr<UserProfile?> build() => null;
+}
 
 /// In-memory fake: configurable success/failure, captures saved values.
 /// ponytail: plain fake over mocktail — no stubbing needed for 2 methods.
@@ -17,11 +38,13 @@ class FakeSettingsRepository implements SettingsRepositoryBase {
   bool failGet = false;
   bool failSave = false;
   int getCalls = 0;
+  Completer<void>? getGate;
   final List<UserSettings> savedSettings = [];
 
   @override
   Future<Result<UserSettings, SettingsFailure>> getSettings() async {
     getCalls++;
+    await getGate?.future;
     if (failGet) {
       return const Error(SettingsFailure('get failed'));
     }
@@ -47,9 +70,13 @@ void main() {
   late ProviderContainer container;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     repo = FakeSettingsRepository();
     container = ProviderContainer(
-      overrides: [settingsRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(repo),
+        authSessionControllerProvider.overrideWith(_UserOneAuthSession.new),
+      ],
     );
   });
 
@@ -88,6 +115,103 @@ void main() {
       expect(state.value!.monthProjectionEnabled, isFalse);
       expect(state.value!.debtSettlementExplainerSeen, isFalse);
       expect(state.value!.monthProjectionExplainerSeen, isFalse);
+    });
+  });
+
+  group('SettingsController cache-first', () {
+    test('shows cached settings before network, then revalidates', () async {
+      await const SettingsCache().save(
+        'user-1',
+        const UserSettings(debtSettlementEnabled: true),
+      );
+      repo
+        ..getGate = Completer<void>()
+        ..getResult = const UserSettings(monthProjectionEnabled: true);
+
+      container.listen(settingsControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      var state = container.read(settingsControllerProvider);
+      expect(state.value!.debtSettlementEnabled, isTrue);
+      expect(state.value!.monthProjectionEnabled, isFalse);
+      expect(repo.getCalls, 1);
+
+      repo.getGate!.complete();
+      await waitForLoad();
+
+      state = container.read(settingsControllerProvider);
+      expect(state.value!.debtSettlementEnabled, isFalse);
+      expect(state.value!.monthProjectionEnabled, isTrue);
+    });
+
+    test('network failure keeps cached settings', () async {
+      await const SettingsCache().save(
+        'user-1',
+        const UserSettings(debtSettlementEnabled: true),
+      );
+      repo.failGet = true;
+
+      container.listen(settingsControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      final state = container.read(settingsControllerProvider);
+      expect(state, isA<AsyncData<UserSettings>>());
+      expect(state.hasError, isFalse);
+      expect(state.value!.debtSettlementEnabled, isTrue);
+    });
+
+    test('cache for another user_id is ignored', () async {
+      await const SettingsCache().save(
+        'other-user',
+        const UserSettings(debtSettlementEnabled: true),
+      );
+      repo.getResult = const UserSettings(monthProjectionEnabled: true);
+
+      container.listen(settingsControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.value!.debtSettlementEnabled, isFalse);
+      expect(state.value!.monthProjectionEnabled, isTrue);
+    });
+
+    test('missing uid skips cache and uses network', () async {
+      await const SettingsCache().save(
+        'user-1',
+        const UserSettings(debtSettlementEnabled: true),
+      );
+      repo.getResult = const UserSettings(monthProjectionEnabled: true);
+      final c = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(repo),
+          authSessionControllerProvider.overrideWith(_NullAuthSession.new),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      c.listen(settingsControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      final state = c.read(settingsControllerProvider);
+      expect(state.value!.debtSettlementEnabled, isFalse);
+      expect(state.value!.monthProjectionEnabled, isTrue);
+    });
+
+    test('disposal during cache load does not crash', () async {
+      await const SettingsCache().save(
+        'user-1',
+        const UserSettings(debtSettlementEnabled: true),
+      );
+      final c = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(repo),
+          authSessionControllerProvider.overrideWith(_UserOneAuthSession.new),
+        ],
+      );
+      final dispose = c.dispose;
+      c.read(settingsControllerProvider);
+      scheduleMicrotask(dispose);
+      await waitForLoad();
     });
   });
 

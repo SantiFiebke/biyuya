@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/network/network_timeout.dart';
+import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/models/expense_model.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
@@ -6,9 +7,10 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
-  const ExpenseRepositoryImpl(this._client);
+  const ExpenseRepositoryImpl(this._client, this._monthCache);
 
   final supabase.SupabaseClient _client;
+  final ExpenseMonthCache _monthCache;
 
   @override
   Future<Result<List<Expense>, ExpenseFailure>> getExpenses({
@@ -49,8 +51,28 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
           .timeout(kNetworkTimeout);
 
       final expenses = data.map(ExpenseModel.fromJson).toList();
+      // shortcut: single-key month cache only persists the current calendar
+      // month so a previous-month report fetch cannot overwrite it; switch to
+      // per-month keys if offline history for other months is needed.
+      final now = DateTime.now();
+      if (year == now.year && month == now.month) {
+        await _monthCache.save(
+          expenses,
+          householdId: householdId,
+          year: year,
+          month: month,
+        );
+      }
       return Success(expenses);
     } on Exception catch (e) {
+      final cached = await _monthCache.load(
+        householdId: householdId,
+        year: year,
+        month: month,
+      );
+      if (cached != null) {
+        return Success(cached);
+      }
       return Error(ExpenseFailure('Error al obtener gastos del mes: $e'));
     }
   }

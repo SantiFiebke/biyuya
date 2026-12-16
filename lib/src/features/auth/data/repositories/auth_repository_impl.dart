@@ -9,6 +9,7 @@ import 'package:biyuya/src/features/auth/domain/models/household_model.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/categories/data/default_categories.dart';
 import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
+import 'package:logger/logger.dart';
 import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
@@ -25,21 +26,67 @@ class AuthRepositoryImpl implements AuthRepositoryBase {
 
   @override
   Stream<UserProfile?> get onAuthStateChanged {
-    return _client.auth.onAuthStateChange.asyncMap((data) async {
-      final user = data.session?.user;
-      if (user == null) {
-        return null;
-      }
+    return _client.auth.onAuthStateChange.asyncExpand(_profileForAuthEvent);
+  }
 
-      final result = await getUserProfile(user.id);
-      return await Future.value(
-        result.when(
-          (profile) => profile,
-          // ignore: only_throw_errors — se tira el Failure tipado a propósito (regla de la skill)
-          (failure) => failure.isTransient ? throw failure : null,
-        ),
-      );
-    });
+  /// Cache-first, stale-while-revalidate: emits the cached profile immediately
+  /// and refreshes from the network, tolerating transient failures afterwards.
+  Stream<UserProfile?> _profileForAuthEvent(supabase.AuthState event) async* {
+    final session = event.session;
+    final user = session?.user;
+    if (session == null || user == null) {
+      yield null;
+      return;
+    }
+    // Restored session expired/revoked: wait for refresh or signedOut instead of
+    // emitting a cached profile that would flash Home before Login.
+    if (session.isExpired) {
+      return;
+    }
+
+    final cached = await _loadCachedProfile(user.id);
+    if (cached != null) {
+      yield cached;
+    }
+
+    final result = await getUserProfile(user.id);
+    final updated = result.when(
+      (profile) => profile,
+      (failure) => _onRefreshFailure(failure, hasCached: cached != null),
+    );
+
+    if (updated == null) {
+      if (cached == null) {
+        yield null;
+      }
+      return;
+    }
+    if (updated != cached) {
+      yield updated;
+    }
+  }
+
+  Future<UserProfile?> _loadCachedProfile(String userId) async {
+    final cached = await _profileCache.load();
+    return cached?.id == userId ? cached : null;
+  }
+
+  UserProfile? _onRefreshFailure(
+    AuthFailure failure, {
+    required bool hasCached,
+  }) {
+    if (!hasCached) {
+      if (failure.isTransient) {
+        // ignore: only_throw_errors — transient surfaced as stream error (contract)
+        throw failure;
+      }
+      return null;
+    }
+    Logger().w(
+      'Perfil remoto no disponible; se mantiene el perfil cacheado',
+      error: failure,
+    );
+    return null;
   }
 
   @override
@@ -136,8 +183,8 @@ class AuthRepositoryImpl implements AuthRepositoryBase {
       await _profileCache.save(profile);
       return Success(profile);
     } on Exception catch (e) {
-      final cached = await _profileCache.load();
-      if (cached != null && cached.id == userId) {
+      final cached = await _loadCachedProfile(userId);
+      if (cached != null) {
         return Success(cached);
       }
       return Error(AuthFailure('Error al recuperar el perfil de usuario: $e'));

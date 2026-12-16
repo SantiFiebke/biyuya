@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/categories/data/default_categories.dart';
+import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 // Cascade pattern: Riverpod notifiers require intermediate variables for async
 // guards (ref.mounted checks); combining into a single expression would lose
 // the notifier reference needed after await gaps.
@@ -14,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/test_helpers.dart';
 
@@ -24,8 +28,18 @@ Future<void> _drain() async {
   await Future<void>.delayed(Duration.zero);
 }
 
+Future<void> _settle() async {
+  for (var i = 0; i < 10; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   group('CategoryController', () {
     /// Returns a container where categoriesProvider is already resolved
@@ -49,10 +63,25 @@ void main() {
 
     // -- Build / load-path tests --
 
-    test('build returns empty list initially', () async {
-      final c = make(categoryState: const AsyncData<List<Category>>([]));
+    test('build starts in AsyncLoading before load resolves', () async {
+      final c = ProviderContainer(
+        overrides: [
+          categoriesProvider.overrideWithValue(
+            const AsyncData<List<Category>>([]),
+          ),
+          authSessionControllerProvider.overrideWith(
+            FakeAuthSessionController.new,
+          ),
+        ],
+      );
       addTearDown(c.dispose);
-      expect(c.read(categoryControllerProvider).value, isEmpty);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      final state = c.read(categoryControllerProvider);
+      expect(state, isA<AsyncLoading<List<Category>>>());
+      expect(state.hasValue, isFalse);
+      await _settle();
     });
 
     test('build returns the overridden value without loading', () async {
@@ -77,6 +106,118 @@ void main() {
       );
       addTearDown(c.dispose);
       expect(c.read(categoryControllerProvider).hasError, isTrue);
+    });
+
+    // -- Cache-first tests --
+
+    ProviderContainer makeCacheContainer(MockCategoryRepository repo) {
+      final c = ProviderContainer(
+        overrides: [
+          categoryRepositoryProvider.overrideWithValue(repo),
+          authSessionControllerProvider.overrideWith(
+            FakeAuthSessionController.new,
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(categoriesProvider, (_, _) {});
+      addTearDown(sub.close);
+      return c;
+    }
+
+    test(
+      'emits cached categories before network resolves, then remote',
+      () async {
+        await const CategoryCache().save([
+          makeCategory(id: 10, name: 'Cached'),
+        ]);
+        final repo = MockCategoryRepository();
+        final network = Completer<Result<List<Category>, CategoryFailure>>();
+        when(
+          () => repo.getCategories(householdId: 1),
+        ).thenAnswer((_) => network.future);
+        final c = makeCacheContainer(repo);
+        final sub = c.listen(categoryControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await _settle();
+
+        var state = c.read(categoryControllerProvider);
+        expect(state.value, hasLength(1));
+        expect(state.value!.single.id, 10);
+        expect(state.value!.single.name, 'Cached');
+
+        final remote = makeCategory(id: 20, name: 'Remote');
+        network.complete(Success([remote]));
+        await _settle();
+
+        state = c.read(categoryControllerProvider);
+        expect(state.value, hasLength(1));
+        expect(state.value!.single.id, 20);
+        expect(state.value!.single.name, 'Remote');
+      },
+    );
+
+    test('ignores cached categories from another household', () async {
+      await const CategoryCache().save([
+        makeCategory(id: 10, name: 'Other', householdId: 2),
+      ]);
+      final repo = MockCategoryRepository();
+      final network = Completer<Result<List<Category>, CategoryFailure>>();
+      when(
+        () => repo.getCategories(householdId: 1),
+      ).thenAnswer((_) => network.future);
+      final c = makeCacheContainer(repo);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
+      var state = c.read(categoryControllerProvider);
+      expect(state.hasValue, isFalse);
+      expect(state, isA<AsyncLoading<List<Category>>>());
+
+      final remote = makeCategory(id: 20, name: 'Remote');
+      network.complete(Success([remote]));
+      await _settle();
+
+      state = c.read(categoryControllerProvider);
+      expect(state.value!.single.name, 'Remote');
+    });
+
+    test('corrupt cached JSON falls through to network', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'cached_categories': '{not valid json',
+      });
+      final repo = MockCategoryRepository();
+      final remote = makeCategory(id: 20, name: 'Remote');
+      when(
+        () => repo.getCategories(householdId: 1),
+      ).thenAnswer((_) async => Success([remote]));
+      final c = makeCacheContainer(repo);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
+      final state = c.read(categoryControllerProvider);
+      expect(state.hasError, isFalse);
+      expect(state.value!.single.name, 'Remote');
+    });
+
+    test('network failure with valid cache keeps cached data', () async {
+      await const CategoryCache().save([makeCategory(id: 10, name: 'Cached')]);
+      final repo = MockCategoryRepository();
+      when(
+        () => repo.getCategories(householdId: 1),
+      ).thenAnswer((_) async => const Error(CategoryFailure('down')));
+      final c = makeCacheContainer(repo);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
+      final state = c.read(categoryControllerProvider);
+      expect(state.hasError, isFalse);
+      expect(state.value, hasLength(1));
+      expect(state.value!.single.id, 10);
+      expect(state.value!.single.name, 'Cached');
     });
 
     // -- CRUD tests --

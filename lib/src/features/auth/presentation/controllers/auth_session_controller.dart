@@ -10,6 +10,7 @@ import 'package:biyuya/src/features/auth/provider/household_members_provider.dar
 import 'package:biyuya/src/features/auth/provider/household_provider.dart';
 import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
+import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_list_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
@@ -17,6 +18,7 @@ import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart'
 import 'package:biyuya/src/features/projects/provider/project_sync_providers.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/weekly_report_controller.dart';
+import 'package:biyuya/src/features/settings/data/local/settings_cache.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:biyuya/src/navigation/provider/router_provider.dart';
 import 'package:logger/logger.dart';
@@ -100,26 +102,32 @@ class AuthSessionController extends _$AuthSessionController {
     );
   }
 
-  Future<Result<void, AuthFailure>> leaveHousehold() async {
-    final repository = ref.read(authRepositoryProvider);
-    final result = await repository.leaveHousehold();
+  Future<Result<void, AuthFailure>> leaveHousehold() =>
+      _clearHouseholdAfter(ref.read(authRepositoryProvider).leaveHousehold());
+
+  Future<Result<void, AuthFailure>> deleteHousehold() =>
+      _clearHouseholdAfter(ref.read(authRepositoryProvider).deleteHousehold());
+
+  Future<Result<void, AuthFailure>> _clearHouseholdAfter(
+    Future<Result<void, AuthFailure>> request,
+  ) async {
+    final result = await request;
     result.when((_) {
       _invalidateHouseholdData();
-      unawaited(_clearLocalHouseholdData());
-      unawaited(WidgetDailyTotalSync.clearTotal());
+      _fireAndForget('clear local household data', _clearLocalHouseholdData());
+      _fireAndForget('clear widget total', WidgetDailyTotalSync.clearTotal());
     }, (_) {});
     return result;
   }
 
-  Future<Result<void, AuthFailure>> deleteHousehold() async {
-    final repository = ref.read(authRepositoryProvider);
-    final result = await repository.deleteHousehold();
-    result.when((_) {
-      _invalidateHouseholdData();
-      unawaited(_clearLocalHouseholdData());
-      unawaited(WidgetDailyTotalSync.clearTotal());
-    }, (_) {});
-    return result;
+  void _fireAndForget(String label, Future<void> future) {
+    unawaited(() async {
+      try {
+        await future;
+      } on Object catch (error, stackTrace) {
+        _log.w('Failed to $label', error: error, stackTrace: stackTrace);
+      }
+    }());
   }
 
   Future<Result<void, AuthFailure>> deleteAccount() async {
@@ -162,14 +170,33 @@ class AuthSessionController extends _$AuthSessionController {
   }
 
   /// Drops offline pending expenses/incomes/contributions + cached
-  /// categories/profile so old-household data never merges into the next
-  /// household/account.
+  /// categories/profile/settings/expenses so old-household data never merges
+  /// into the next household/account.
   Future<void> _clearLocalHouseholdData() async {
-    await ref.read(pendingExpenseStoreProvider).clear();
-    await ref.read(pendingIncomeStoreProvider).clear();
-    await ref.read(pendingContributionStoreProvider).clear();
-    await const CategoryCache().clear();
-    await const ProfileCache().clear();
+    Future<void> clear(String label, Future<void> Function() action) async {
+      try {
+        await action();
+      } on Object catch (error, stackTrace) {
+        _log.w('Failed to clear $label', error: error, stackTrace: stackTrace);
+      }
+    }
+
+    await clear(
+      'pending expenses',
+      () => ref.read(pendingExpenseStoreProvider).clear(),
+    );
+    await clear(
+      'pending incomes',
+      () => ref.read(pendingIncomeStoreProvider).clear(),
+    );
+    await clear(
+      'pending contributions',
+      () => ref.read(pendingContributionStoreProvider).clear(),
+    );
+    await clear('category cache', () => const CategoryCache().clear());
+    await clear('profile cache', () => const ProfileCache().clear());
+    await clear('settings cache', () => const SettingsCache().clear());
+    await clear('expense month cache', () => const ExpenseMonthCache().clear());
   }
 
   void _invalidateHouseholdData() {

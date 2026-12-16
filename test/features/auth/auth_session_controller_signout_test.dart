@@ -44,6 +44,7 @@ import 'package:biyuya/src/features/categories/data/repositories/category_reposi
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/categories/provider/category_repository_provider.dart';
+import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/data/local/pending_expense_store.dart';
 import 'package:biyuya/src/features/expenses/data/repositories/expense_repository_impl.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
@@ -55,6 +56,7 @@ import 'package:biyuya/src/features/reports/data/repositories/report_repository_
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/provider/report_repository_provider.dart';
+import 'package:biyuya/src/features/settings/data/local/settings_cache.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/domain/repositories/settings_repository_base.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
@@ -188,6 +190,13 @@ void main() {
     await const PendingExpenseStore().save([pendingExpense]);
     // CategoryCache must also be wiped by the reset — seed it here.
     await const CategoryCache().save([seededCategory]);
+    await const SettingsCache().save(signedInUser.id, seededSettings);
+    await const ExpenseMonthCache().save(
+      [seededExpense],
+      householdId: 1,
+      year: 2025,
+      month: 7,
+    );
 
     authStateController = StreamController<UserProfile?>();
     profileController = StreamController<UserProfile?>();
@@ -202,6 +211,12 @@ void main() {
     when(() => authRepo.signOut()).thenAnswer((_) async => const Success(null));
     when(
       () => authRepo.deleteAccount(),
+    ).thenAnswer((_) async => const Success(null));
+    when(
+      () => authRepo.leaveHousehold(),
+    ).thenAnswer((_) async => const Success(null));
+    when(
+      () => authRepo.deleteHousehold(),
     ).thenAnswer((_) async => const Success(null));
     when(
       () => authRepo.getHouseholdMembers(householdId: 1),
@@ -361,6 +376,16 @@ void main() {
       reason: 'seeded CategoryCache entry missing',
     );
     expect(
+      prefs.getString('cached_settings'),
+      isNotNull,
+      reason: 'seeded SettingsCache entry missing',
+    );
+    expect(
+      prefs.getString('cached_expenses_month'),
+      isNotNull,
+      reason: 'seeded ExpenseMonthCache entry missing',
+    );
+    expect(
       container.read(pendingDeepLinkProvider),
       '/expenses/new',
       reason: 'seeded pending deep link missing',
@@ -376,6 +401,24 @@ void main() {
       prefs.getString('widget_featured_categories'),
       isNotNull,
       reason: 'seeded widget_featured_categories missing',
+    );
+  }
+
+  Future<void> expectSessionCachesCleared(String action) async {
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('cached_settings'),
+      isNull,
+      reason:
+          'SettingsCache not cleared by $action — stale settings '
+          'would leak into the next account.',
+    );
+    expect(
+      prefs.getString('cached_expenses_month'),
+      isNull,
+      reason:
+          'ExpenseMonthCache not cleared by $action — stale expenses '
+          'would leak into the next account.',
     );
   }
 
@@ -432,6 +475,7 @@ void main() {
           'CategoryCache not cleared by $action — stale categories '
           'would leak into the next account.',
     );
+    await expectSessionCachesCleared(action);
     expect(
       container.read(pendingDeepLinkProvider),
       isNull,
@@ -553,6 +597,54 @@ void main() {
     });
   });
 
+  group('leaveHousehold / deleteHousehold clear local caches', () {
+    test('leaveHousehold clears settings and expense month caches', () async {
+      await expectSeededAccount1Data();
+
+      final result = await container
+          .read(authSessionControllerProvider.notifier)
+          .leaveHousehold();
+      expect(result.isSuccess(), isTrue);
+      await pumpEventQueue();
+
+      await expectSessionCachesCleared('leaveHousehold');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('cached_categories'),
+        isNull,
+        reason: 'CategoryCache not cleared by leaveHousehold',
+      );
+      expect(
+        prefs.getString('pending_expenses'),
+        isNull,
+        reason: 'pending outbox not cleared by leaveHousehold',
+      );
+    });
+
+    test('deleteHousehold clears settings and expense month caches', () async {
+      await expectSeededAccount1Data();
+
+      final result = await container
+          .read(authSessionControllerProvider.notifier)
+          .deleteHousehold();
+      expect(result.isSuccess(), isTrue);
+      await pumpEventQueue();
+
+      await expectSessionCachesCleared('deleteHousehold');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('cached_categories'),
+        isNull,
+        reason: 'CategoryCache not cleared by deleteHousehold',
+      );
+      expect(
+        prefs.getString('pending_expenses'),
+        isNull,
+        reason: 'pending outbox not cleared by deleteHousehold',
+      );
+    });
+  });
+
   group('auth stream null (token expiry / remote sign-out)', () {
     test(
       'session -> null runs the same reset without explicit signOut',
@@ -650,6 +742,16 @@ void main() {
         isNotNull,
         reason: 'CategoryCache seed missing',
       );
+      expect(
+        prefs.getString('cached_settings'),
+        isNotNull,
+        reason: 'SettingsCache seed missing',
+      );
+      expect(
+        prefs.getString('cached_expenses_month'),
+        isNotNull,
+        reason: 'ExpenseMonthCache seed missing',
+      );
 
       final coldRebuilds = <String, int>{};
       void count(String key) =>
@@ -735,6 +837,7 @@ void main() {
         isNull,
         reason: 'CategoryCache not cleared on cold-start null',
       );
+      await expectSessionCachesCleared('cold-start null');
     });
   });
 }

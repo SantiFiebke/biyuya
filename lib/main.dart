@@ -57,18 +57,21 @@ Future<void> main() async {
     return true;
   };
 
-  // ---- 2. Pre-read saved theme mode (H2) ----
-  final prefs = await SharedPreferences.getInstance();
+  EnvironmentConfig.validate();
+
+  // ---- 2+3. Parallel bootstrap: prefs platform channel + Supabase, then theme ----
+  final prefsFuture = SharedPreferences.getInstance();
+  final supabaseClientFuture = bootstrapSupabase();
+  final (prefs, supabaseClient) = await (
+    prefsFuture,
+    supabaseClientFuture,
+  ).wait;
+
   final themeIndex = prefs.getInt('theme_mode');
   var savedTheme = ThemeMode.light;
   if (themeIndex != null && themeIndex < ThemeMode.values.length) {
     savedTheme = ThemeMode.values[themeIndex];
   }
-
-  EnvironmentConfig.validate();
-
-  // ---- 3. Bootstrap infra (M8) + seed theme + run ----
-  final supabaseClient = await bootstrapSupabase();
 
   runApp(
     ProviderScope(

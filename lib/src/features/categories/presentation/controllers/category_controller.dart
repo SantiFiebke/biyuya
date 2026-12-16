@@ -5,39 +5,77 @@ import 'dart:async';
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/categories/data/default_categories.dart';
+import 'package:biyuya/src/features/categories/data/local/category_cache.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/provider/categories_provider.dart';
 import 'package:biyuya/src/features/categories/provider/category_repository_provider.dart';
+import 'package:logger/logger.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'category_controller.g.dart';
+
+final _log = Logger(printer: PrettyPrinter(methodCount: 0));
 
 @Riverpod()
 class CategoryController extends _$CategoryController with RequestGuard {
   @override
   AsyncValue<List<Category>> build() {
     invalidateRequests();
-    unawaited(Future.microtask(_loadCategories));
-    return const AsyncData([]);
+    unawaited(
+      Future.microtask(() async {
+        try {
+          await _loadCategories();
+        } on Object catch (error, stackTrace) {
+          _log.w(
+            'Categories load failed',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
+      }),
+    );
+    return const AsyncLoading();
   }
 
   Future<void> _loadCategories() async {
+    if (!ref.mounted) {
+      return;
+    }
     final token = startRequest();
-    state = const AsyncLoading();
-    try {
-      final categories = await ref.read(categoriesProvider.future);
-      if (!ref.mounted) {
+    final householdId = ref
+        .read(authSessionControllerProvider)
+        .value
+        ?.householdIdValue;
+    var hasCached = false;
+    if (householdId != null) {
+      final cached = await const CategoryCache().load();
+      if (!ref.mounted || isStale(token)) {
         return;
       }
-      if (isStale(token)) {
+      if (cached != null && cached.every((c) => c.householdId == householdId)) {
+        hasCached = true;
+        state = AsyncData(cached);
+      }
+    }
+    if (!hasCached) {
+      state = const AsyncLoading();
+    }
+    try {
+      final categories = await ref.read(categoriesProvider.future);
+      if (!ref.mounted || isStale(token)) {
         return;
       }
       state = AsyncData(categories);
     } on Object catch (error, stackTrace) {
-      if (!ref.mounted) {
+      if (!ref.mounted || isStale(token)) {
         return;
       }
-      if (isStale(token)) {
+      if (hasCached) {
+        _log.w(
+          'Category refresh failed; keeping cached categories',
+          error: error,
+          stackTrace: stackTrace,
+        );
         return;
       }
       state = AsyncError(error, stackTrace);

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
+import 'package:biyuya/src/features/projects/data/local/pending_contribution_store.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
 import 'package:biyuya/src/features/projects/domain/repositories/project_repository_base.dart';
@@ -12,6 +15,19 @@ import 'package:multiple_result/multiple_result.dart';
 
 import '../../../helpers/test_helpers.dart';
 
+class _GatedPendingStore extends FakePendingContributionStore {
+  _GatedPendingStore(this.completer);
+
+  final Completer<List<ProjectContribution>> completer;
+  bool loadStarted = false;
+
+  @override
+  Future<List<ProjectContribution>> load() {
+    loadStarted = true;
+    return completer.future;
+  }
+}
+
 void main() {
   late MockProjectRepository repository;
 
@@ -23,6 +39,7 @@ void main() {
   /// awaits its future. Repository stubs must be set before calling this.
   ProviderContainer createContainer({
     List<ProjectContribution> pending = const [],
+    PendingContributionStore? pendingStore,
     AuthSessionController Function() authSession =
         FakeAuthSessionController.new,
   }) {
@@ -30,7 +47,7 @@ void main() {
       overrides: [
         projectRepositoryProvider.overrideWithValue(repository),
         pendingContributionStoreProvider.overrideWithValue(
-          FakePendingContributionStore(pending),
+          pendingStore ?? FakePendingContributionStore(pending),
         ),
         authSessionControllerProvider.overrideWith(authSession),
       ],
@@ -192,5 +209,94 @@ void main() {
         );
       },
     );
+
+    test('projects failure surfaces as StateError after both fetches settle, '
+        'without loading pending', () async {
+      final contributionsCompleter =
+          Completer<Result<List<ProjectContribution>, ProjectFailure>>();
+      final pendingStore = _GatedPendingStore(
+        Completer<List<ProjectContribution>>(),
+      );
+      when(
+        () => repository.getProjects(householdId: 1),
+      ).thenAnswer((_) async => const Error(ProjectFailure('db error')));
+      when(
+        () => repository.getContributions(householdId: 1),
+      ).thenAnswer((_) => contributionsCompleter.future);
+
+      final container = createContainer(pendingStore: pendingStore);
+      final future = container.read(projectsOverviewProvider.future);
+      await waitForLoad();
+
+      // Both queries start in parallel before either settles.
+      verify(() => repository.getProjects(householdId: 1)).called(1);
+      verify(() => repository.getContributions(householdId: 1)).called(1);
+      expect(pendingStore.loadStarted, isFalse);
+
+      var settled = false;
+      unawaited(
+        future.then<void>(
+          (_) => settled = true,
+          onError: (Object _) => settled = true,
+        ),
+      );
+      await waitForLoad();
+      expect(settled, isFalse);
+
+      // .wait only surfaces the projects error once contributions settle too.
+      contributionsCompleter.complete(
+        const Error(ProjectFailure('contributions db error')),
+      );
+
+      await expectLater(future, throwsA(isA<StateError>()));
+      expect(pendingStore.loadStarted, isFalse);
+    });
+
+    test('starts projects and contributions before awaiting either, '
+        'then loads pending', () async {
+      final projectsCompleter =
+          Completer<Result<List<Project>, ProjectFailure>>();
+      final contributionsCompleter =
+          Completer<Result<List<ProjectContribution>, ProjectFailure>>();
+      final pendingCompleter = Completer<List<ProjectContribution>>();
+      final pendingStore = _GatedPendingStore(pendingCompleter);
+
+      when(
+        () => repository.getProjects(householdId: 1),
+      ).thenAnswer((_) => projectsCompleter.future);
+      when(
+        () => repository.getContributions(householdId: 1),
+      ).thenAnswer((_) => contributionsCompleter.future);
+
+      final container = createContainer(pendingStore: pendingStore);
+      final future = container.read(projectsOverviewProvider.future);
+      await waitForLoad();
+
+      verify(() => repository.getProjects(householdId: 1)).called(1);
+      verify(() => repository.getContributions(householdId: 1)).called(1);
+      expect(pendingStore.loadStarted, isFalse);
+
+      // Contributions resolve first; pending still waits for projects.
+      contributionsCompleter.complete(Success([makeContribution(amount: 300)]));
+      await waitForLoad();
+      expect(pendingStore.loadStarted, isFalse);
+
+      projectsCompleter.complete(Success([makeProject(targetAmount: 1000)]));
+      await waitForLoad();
+      expect(pendingStore.loadStarted, isTrue);
+
+      pendingCompleter.complete([
+        makeContribution(
+          id: -1,
+          amount: 500,
+          syncStatus: ContributionSyncStatus.pending,
+        ),
+      ]);
+
+      final overviews = await future;
+      expect(overviews, hasLength(1));
+      expect(overviews.single.progressUnavailable, isFalse);
+      expect(overviews.single.progress.total, 800);
+    });
   });
 }

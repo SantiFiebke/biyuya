@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:biyuya/src/features/expenses/data/local/pending_expense_store.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,6 +119,50 @@ void main() {
 
       final loaded = await store.load();
       expect(loaded.map((e) => e.clientId), ['new-1', 'new-2']);
+    });
+
+    test('load returns empty list for invalid JSON', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'pending_expenses': '{',
+      });
+
+      expect(await store.load(), isEmpty);
+    });
+
+    test('load returns empty list when root JSON is not a list', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'pending_expenses': '{}',
+      });
+
+      expect(await store.load(), isEmpty);
+    });
+
+    test('load skips invalid entries and keeps valid ones', () async {
+      final valid = {
+        'id': -1,
+        'client_id': 'client-valid',
+        'amount': 42.5,
+        'date': '2025-07-15T00:00:00.000',
+        'description': 'Valid pending',
+        'household_id': 1,
+        'category_id': 1,
+        'user_uuid': null,
+        'user_name': null,
+        'created_at': '2025-07-15T00:00:00.000',
+        'sync_status': 'pending',
+      };
+      final invalid = {'id': 'not-a-number'};
+
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'pending_expenses': jsonEncode([valid, invalid]),
+      });
+
+      final loaded = await store.load();
+
+      expect(loaded, hasLength(1));
+      expect(loaded.single.clientId, 'client-valid');
+      expect(loaded.single.amount, 42.5);
+      expect(loaded.single.syncStatus, ExpenseSyncStatus.pending);
     });
   });
 }

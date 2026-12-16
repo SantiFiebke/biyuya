@@ -53,20 +53,27 @@ Future<List<ProjectOverview>> projectsOverview(Ref ref) async {
   final repository = ref.watch(projectRepositoryProvider);
   final pendingStore = ref.watch(pendingContributionStoreProvider);
 
-  final projectsResult = await repository.getProjects(householdId: householdId);
+  final projectsFuture = repository.getProjects(householdId: householdId);
+  final contributionsFuture = repository.getContributions(
+    householdId: householdId,
+  );
+
+  final (projectsResult, contributionsResult) = await (
+    projectsFuture,
+    contributionsFuture,
+  ).wait;
+
   final projects = projectsResult.when(
     (data) => data,
     (failure) => throw StateError(failure.toString()),
   );
 
   // Aportes caídos: el overview igual se muestra, sin inventar avance.
-  final contributionsResult = await repository.getContributions(
-    householdId: householdId,
-  );
   final (contributions, contributionsFailed) = contributionsResult.when(
     (data) => (data, false),
     (_) => (const <ProjectContribution>[], true),
   );
+  final pendingContributions = await pendingStore.load();
 
   final byProject = <int, List<ProjectContribution>>{};
   for (final contribution in contributions) {
@@ -76,7 +83,7 @@ Future<List<ProjectOverview>> projectsOverview(Ref ref) async {
   // Aportes capturados offline: solo cuentan si el proyecto existe remotamente.
   final projectIds = {for (final project in projects) project.id};
   final pendingByProject = <int, List<ProjectContribution>>{};
-  for (final contribution in await pendingStore.load()) {
+  for (final contribution in pendingContributions) {
     if (!projectIds.contains(contribution.projectId)) {
       continue;
     }

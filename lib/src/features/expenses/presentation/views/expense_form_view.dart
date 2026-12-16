@@ -33,10 +33,11 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   late final TextEditingController _descriptionController;
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
+  bool _isSubmitting = false;
 
   bool get isEditing => widget.expense != null;
 
-  bool get _saving => ref.watch(expenseControllerProvider).isLoading;
+  bool get _saving => _isSubmitting;
 
   @override
   void initState() {
@@ -113,6 +114,9 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) {
+      return;
+    }
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -130,27 +134,34 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
     final description = _descriptionController.text.trim();
     final categoryId = _selectedCategoryId!; // non-null: checked above
     final expenseId = widget.expense?.id;
-    final success = await ref
-        .read(expenseControllerProvider.notifier)
-        .submitExpense(
-          amount: amount,
-          description: description.isEmpty ? null : description,
-          categoryId: categoryId,
-          date: _selectedDate,
-          expenseId: expenseId,
+    setState(() => _isSubmitting = true);
+    try {
+      final success = await ref
+          .read(expenseControllerProvider.notifier)
+          .submitExpense(
+            amount: amount,
+            description: description.isEmpty ? null : description,
+            categoryId: categoryId,
+            date: _selectedDate,
+            expenseId: expenseId,
+          );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (success) {
+        context.showSuccessSnackBar(
+          isEditing ? 'Gasto actualizado' : 'Gasto creado',
         );
-
-    if (!mounted) {
-      return;
-    }
-
-    if (success) {
-      context.showSuccessSnackBar(
-        isEditing ? 'Gasto actualizado' : 'Gasto creado',
-      );
-      _close();
-    } else {
-      context.showErrorSnackBar('Error al guardar el gasto');
+        _close();
+      } else {
+        context.showErrorSnackBar('Error al guardar el gasto');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 

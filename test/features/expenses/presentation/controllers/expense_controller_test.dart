@@ -10,6 +10,7 @@ import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_c
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/categories/provider/categories_provider.dart';
+import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/data/local/pending_expense_store.dart';
 import 'package:biyuya/src/features/expenses/data/repositories/expense_repository_impl.dart';
 import 'package:biyuya/src/features/expenses/data/sync/expense_sync_service.dart';
@@ -243,9 +244,10 @@ void main() {
   });
 
   group('ExpenseController', () {
-    test('build returns empty list initially', () async {
+    test('build starts in AsyncLoading before load resolves', () async {
       final state = container.read(expenseControllerProvider);
-      expect(state.value, isEmpty);
+      expect(state, isA<AsyncLoading<List<Expense>>>());
+      expect(state.hasValue, isFalse);
       // Drain the unawaited _loadExpenses microtask before teardown.
       await settle();
     });
@@ -266,17 +268,22 @@ void main() {
       // Pre-populate via notifier — avoids auto-load timing issues with autoDispose.
       final c = createContainer();
       addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = c.read(expenseControllerProvider.notifier);
       notifier.state = AsyncData<List<Expense>>(expenses);
 
       final state = c.read(expenseControllerProvider);
       expect(state.value, hasLength(2));
       expect(state.value![0].description, 'Food');
+      await settle();
     });
 
     test('build sets AsyncError on load failure', () async {
       // Set error state directly via notifier — avoids async load race.
       recreateContainer(online: Stream<bool>.value(false));
+      final sub = container.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = container.read(expenseControllerProvider.notifier);
       notifier.state = const AsyncError(
         ExpenseFailure('db error'),
@@ -284,6 +291,7 @@ void main() {
       );
 
       expect(container.read(expenseControllerProvider).hasError, isTrue);
+      await settle();
     });
 
     test(
@@ -416,6 +424,8 @@ void main() {
       // Direct state mutation test — controller method suffers autoDispose race.
       final c = createContainer();
       addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = c.read(expenseControllerProvider.notifier);
       notifier.state = AsyncData<List<Expense>>([makeExpense(id: 5)]);
 
@@ -427,11 +437,14 @@ void main() {
       notifier.state = AsyncData<List<Expense>>(next);
 
       expect(notifier.state.value!.first.amount, 200.0);
+      await settle();
     });
 
     test('updateExpense sets AsyncError on failure', () async {
       // Test error state via direct mutation.
       recreateContainer(online: Stream<bool>.value(false));
+      final sub = container.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = container.read(expenseControllerProvider.notifier);
       notifier.state = const AsyncError(
         ExpenseFailure('err'),
@@ -439,11 +452,14 @@ void main() {
       );
 
       expect(container.read(expenseControllerProvider).hasError, isTrue);
+      await settle();
     });
 
     test('deleteExpense removes expense from state', () async {
       final c = createContainer();
       addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = c.read(expenseControllerProvider.notifier);
       notifier.state = AsyncData<List<Expense>>([
         makeExpense(description: 'A'),
@@ -456,10 +472,13 @@ void main() {
 
       expect(notifier.state.value, hasLength(1));
       expect(notifier.state.value![0].id, 2);
+      await settle();
     });
 
     test('deleteExpense sets AsyncError on failure', () async {
       recreateContainer(online: Stream<bool>.value(false));
+      final sub = container.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
       final notifier = container.read(expenseControllerProvider.notifier);
       notifier.state = const AsyncError(
         ExpenseFailure('not found'),
@@ -467,6 +486,7 @@ void main() {
       );
 
       expect(container.read(expenseControllerProvider).hasError, isTrue);
+      await settle();
     });
   });
 
@@ -729,6 +749,118 @@ void main() {
       expect(container.read(expenseControllerProvider).value, isEmpty);
       expect(store.items, isEmpty);
       verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
+    });
+  });
+
+  group('ExpenseController SWR cache', () {
+    test(
+      'emits cached + pending before network resolves, then network',
+      () async {
+        recreateContainer(online: Stream<bool>.value(false));
+        final now = DateTime.now();
+        final cached = makeExpense(
+          id: 10,
+          description: 'Cached',
+          date: DateTime(now.year, now.month, 10),
+        );
+        final pending = pendingExpense(
+          clientId: 'c1',
+          date: DateTime(now.year, now.month, 15),
+        );
+        await const ExpenseMonthCache().save(
+          [cached],
+          householdId: 1,
+          year: now.year,
+          month: now.month,
+        );
+        await store.add(pending);
+
+        final network = Completer<Result<List<Expense>, ExpenseFailure>>();
+        when(
+          () => mockRepo.getExpensesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) => network.future);
+
+        container.listen(expenseControllerProvider, (_, _) {});
+        await settle();
+
+        var state = container.read(expenseControllerProvider);
+        expect(state.hasError, isFalse);
+        expect(state.value, isNotNull);
+        expect(state.value!.map((e) => e.id), containsAll([10, pending.id]));
+
+        final server = makeExpense(
+          id: 99,
+          description: 'Server',
+          date: DateTime(now.year, now.month, 20),
+        );
+        network.complete(Success([server]));
+        await settle();
+
+        state = container.read(expenseControllerProvider);
+        expect(state.value!.map((e) => e.id), containsAll([99, pending.id]));
+        expect(state.value!.map((e) => e.id), isNot(contains(10)));
+      },
+    );
+
+    test('network failure keeps cached expenses', () async {
+      recreateContainer(online: Stream<bool>.value(false));
+      final now = DateTime.now();
+      final cached = makeExpense(
+        id: 10,
+        description: 'Cached',
+        date: DateTime(now.year, now.month, 10),
+      );
+      await const ExpenseMonthCache().save(
+        [cached],
+        householdId: 1,
+        year: now.year,
+        month: now.month,
+      );
+      when(
+        () => mockRepo.getExpensesByMonth(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer((_) async => const Error(ExpenseFailure('down')));
+
+      container.listen(expenseControllerProvider, (_, _) {});
+      await settle();
+
+      final state = container.read(expenseControllerProvider);
+      expect(state.hasError, isFalse);
+      expect(state.value!.single.id, 10);
+    });
+
+    test('network failure without cache still emits AsyncError', () async {
+      recreateContainer(online: Stream<bool>.value(false));
+      when(
+        () => mockRepo.getExpensesByMonth(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer((_) async => const Error(ExpenseFailure('down')));
+
+      container.listen(expenseControllerProvider, (_, _) {});
+      await settle();
+
+      expect(container.read(expenseControllerProvider).hasError, isTrue);
+    });
+
+    test('disposal during cache load does not touch the disposed ref', () async {
+      // Regression: loadExpensesByMonth resumed after ExpenseMonthCache.load
+      // and called ref.read(pendingExpenseStoreProvider) on a disposed ref.
+      // The queued _loadExpenses microtask starts first, suspends on the cache
+      // read; the scheduled dispose then runs before its continuation.
+      final c = createContainer();
+      c.read(expenseControllerProvider);
+      scheduleMicrotask(c.dispose);
+      await settle();
     });
   });
 

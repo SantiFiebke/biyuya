@@ -32,8 +32,9 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
   String? _selectedColor;
   IconData? _selectedIcon;
   CategoryKind? _kind;
+  bool _isSubmitting = false;
 
-  bool get _saving => ref.watch(categoryControllerProvider).isLoading;
+  bool get _saving => _isSubmitting;
   bool get isEditing => widget.category != null;
 
   /// Kinds disponibles para selector: gasto e ingreso.
@@ -72,6 +73,9 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) {
+      return;
+    }
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -81,29 +85,36 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
     final categoryId = widget.category?.id;
     final budgetAmount = FormValidators.parseAmount(_budgetController.text);
 
-    final success = await ref
-        .read(categoryControllerProvider.notifier)
-        .submitCategory(
-          name: name,
-          color: _selectedColor,
-          icon: iconCode,
-          budgetAmount: _kind == CategoryKind.income ? null : budgetAmount,
-          categoryId: categoryId,
-          kind: _kind,
-        );
+    setState(() => _isSubmitting = true);
+    try {
+      final success = await ref
+          .read(categoryControllerProvider.notifier)
+          .submitCategory(
+            name: name,
+            color: _selectedColor,
+            icon: iconCode,
+            budgetAmount: _kind == CategoryKind.income ? null : budgetAmount,
+            categoryId: categoryId,
+            kind: _kind,
+          );
 
-    if (!mounted) {
-      return;
-    }
+      if (!mounted) {
+        return;
+      }
 
-    if (success) {
-      context
-        ..showSuccessSnackBar(
-          isEditing ? 'Categoría actualizada' : 'Categoría creada',
-        )
-        ..pop();
-    } else {
-      context.showErrorSnackBar('Error al guardar la categoría');
+      if (success) {
+        context
+          ..showSuccessSnackBar(
+            isEditing ? 'Categoría actualizada' : 'Categoría creada',
+          )
+          ..pop();
+      } else {
+        context.showErrorSnackBar('Error al guardar la categoría');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 

@@ -1,10 +1,9 @@
-import 'dart:convert';
-
+import 'package:biyuya/src/core/data/local/json_prefs.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/domain/models/category_model.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:logger/logger.dart';
 
-/// Local cache for categories backed by [SharedPreferences].
+/// Local cache for categories backed by SharedPreferences.
 ///
 /// Plain class (no Riverpod annotation) so it can be injected.
 class CategoryCache {
@@ -13,28 +12,26 @@ class CategoryCache {
   static const _key = 'cached_categories';
 
   Future<void> save(List<Category> categories) async {
-    final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(categories.map(_toCacheJson).toList());
-    await prefs.setString(_key, encoded);
-  }
-
-  Future<List<Category>?> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null) {
-      return null;
+    try {
+      await writeJson(_key, categories.map(_toCacheJson).toList());
+    } on Exception catch (e, st) {
+      // Cache is best-effort: a storage failure must not break the caller.
+      Logger().w('CategoryCache.save failed', error: e, stackTrace: st);
     }
-
-    final decoded = jsonDecode(raw) as List<dynamic>;
-    return decoded
-        .map((e) => CategoryModel.fromJson(e as Map<String, dynamic>))
-        .toList();
   }
 
-  Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+  Future<List<Category>?> load() {
+    return readJson(_key, (decoded) {
+      if (decoded is! List<dynamic>) {
+        return null;
+      }
+      return decoded
+          .map((e) => CategoryModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    });
   }
+
+  Future<void> clear() => removeJson(_key);
 
   // Full map including id/created_at, unlike CategoryModel.toJson (insert payload).
   Map<String, dynamic> _toCacheJson(Category category) {

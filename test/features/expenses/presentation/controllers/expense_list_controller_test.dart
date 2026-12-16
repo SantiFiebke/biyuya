@@ -250,6 +250,7 @@ void main() {
         expect(state.hasMore, isTrue);
         expect(state.isLoadingMore, isFalse);
         expect(state.error, isNull);
+        expect(state.hasLoadedOnce, isTrue);
 
         expect(calls, hasLength(1));
         final call = calls.single;
@@ -335,7 +336,24 @@ void main() {
 
       expect(state.error, isA<ExpenseFailure>());
       expect(state.items, isEmpty);
+      expect(state.hasLoadedOnce, isTrue);
     });
+
+    test(
+      'hasLoadedOnce stays false during initial load, true after refresh',
+      () async {
+        // Force a rebuild: build() returns the fresh state (hasLoadedOnce false)
+        // and schedules the first refresh as a microtask.
+        container.invalidate(expenseListControllerProvider);
+        final initial = container.read(expenseListControllerProvider);
+        expect(initial.hasLoadedOnce, isFalse);
+
+        await settle();
+
+        final loaded = container.read(expenseListControllerProvider);
+        expect(loaded.hasLoadedOnce, isTrue);
+      },
+    );
   });
 
   group('ExpenseListController filters', () {
@@ -431,6 +449,150 @@ void main() {
     });
   });
 
+  group('ExpenseListController filter preservation (TEST-001)', () {
+    test('updateExpense refreshes the list with the active filters', () async {
+      serverItems = [
+        expense(id: 1, userUuid: 'user-1', date: DateTime(2025, 7, 5)),
+        expense(
+          id: 2,
+          categoryId: 2,
+          userUuid: 'user-1',
+          date: DateTime(2025, 7, 10),
+        ),
+        expense(
+          id: 3,
+          categoryId: 2,
+          userUuid: 'user-2',
+          date: DateTime(2025, 7, 15),
+        ),
+      ];
+      final start = DateTime(2025, 7);
+      final end = DateTime(2025, 7, 31, 23, 59, 59);
+
+      final notifier = container.read(expenseListControllerProvider.notifier);
+      await notifier.setFilters(
+        categoryId: 2,
+        startDate: start,
+        endDate: end,
+        userUuid: 'user-1',
+      );
+      await settle();
+      expect(calls.last.categoryId, 2);
+      expect(calls.last.startDate, start);
+      expect(calls.last.endDate, end);
+      expect(calls.last.userUuid, 'user-1');
+
+      when(
+        () => repo.updateExpense(
+          id: any(named: 'id'),
+          amount: any(named: 'amount'),
+          date: any(named: 'date'),
+          categoryId: any(named: 'categoryId'),
+          description: any(named: 'description'),
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          expense(
+            id: 2,
+            categoryId: 2,
+            userUuid: 'user-1',
+            date: DateTime(2025, 7, 10),
+          ),
+        ),
+      );
+
+      container.listen(expenseControllerProvider, (_, _) {});
+      calls.clear();
+      final ok = await container
+          .read(expenseControllerProvider.notifier)
+          .updateExpense(
+            id: 2,
+            amount: 99,
+            date: DateTime(2025, 7, 10),
+            categoryId: 2,
+          );
+      expect(ok, isTrue);
+      await settle();
+
+      // The controller refreshed the existing list controller instead of
+      // invalidating it, so the user's filters survive.
+      final state = container.read(expenseListControllerProvider);
+      expect(state.categoryId, 2);
+      expect(state.startDate, start);
+      expect(state.endDate, end);
+      expect(state.userUuid, 'user-1');
+
+      expect(calls, isNotEmpty);
+      final call = calls.last;
+      expect(call.categoryId, 2);
+      expect(call.startDate, start);
+      expect(call.endDate, end);
+      expect(call.userUuid, 'user-1');
+      expect(call.offset, 0);
+      expect(call.limit, ExpenseListController.pageSize);
+    });
+
+    test('deleteExpense refreshes the list with the active filters', () async {
+      serverItems = [
+        expense(id: 1, userUuid: 'user-1', date: DateTime(2025, 7, 5)),
+        expense(
+          id: 2,
+          categoryId: 2,
+          userUuid: 'user-1',
+          date: DateTime(2025, 7, 10),
+        ),
+        expense(
+          id: 3,
+          categoryId: 2,
+          userUuid: 'user-2',
+          date: DateTime(2025, 7, 15),
+        ),
+      ];
+      final start = DateTime(2025, 7);
+      final end = DateTime(2025, 7, 31, 23, 59, 59);
+
+      final notifier = container.read(expenseListControllerProvider.notifier);
+      await notifier.setFilters(
+        categoryId: 2,
+        startDate: start,
+        endDate: end,
+        userUuid: 'user-1',
+      );
+      await settle();
+
+      when(() => repo.deleteExpense(id: any(named: 'id'))).thenAnswer((
+        invocation,
+      ) async {
+        final id = invocation.namedArguments[#id] as int;
+        serverItems.removeWhere((e) => e.id == id);
+        return const Success(null);
+      });
+
+      container.listen(expenseControllerProvider, (_, _) {});
+      calls.clear();
+      final ok = await container
+          .read(expenseControllerProvider.notifier)
+          .deleteExpense(id: 2);
+      expect(ok, isTrue);
+      await settle();
+
+      final state = container.read(expenseListControllerProvider);
+      expect(state.categoryId, 2);
+      expect(state.startDate, start);
+      expect(state.endDate, end);
+      expect(state.userUuid, 'user-1');
+
+      expect(calls, isNotEmpty);
+      final call = calls.last;
+      expect(call.categoryId, 2);
+      expect(call.startDate, start);
+      expect(call.endDate, end);
+      expect(call.userUuid, 'user-1');
+      expect(call.offset, 0);
+      expect(call.limit, ExpenseListController.pageSize);
+    });
+  });
+
   group('ExpenseController.createExpense refreshes the list (TEST-001)', () {
     // Regression: creating an expense did not invalidate
     // expenseListControllerProvider, so the list view stayed stale.
@@ -448,8 +610,8 @@ void main() {
       expect(created, isTrue);
       await settle();
 
-      // The invalidate rebuilds the list, which fetches page 0 and merges the
-      // outbox.
+      // The controller refreshes the existing list controller (preserving
+      // filters/pagination); page 0 re-merges the outbox.
       final state = container.read(expenseListControllerProvider);
       expect(state.items, hasLength(1));
       final item = state.items.single;

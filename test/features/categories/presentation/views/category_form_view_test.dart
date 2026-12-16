@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -25,6 +27,7 @@ class FakeCategoryController extends CategoryController {
   String? lastName;
   double? lastBudgetAmount;
   CategoryKind? lastKind;
+  Completer<bool>? submitGate;
 
   @override
   AsyncValue<List<Category>> build() => const AsyncData([]);
@@ -42,6 +45,10 @@ class FakeCategoryController extends CategoryController {
     lastName = name;
     lastBudgetAmount = budgetAmount;
     lastKind = kind;
+    final gate = submitGate;
+    if (gate != null) {
+      return await gate.future;
+    }
     return false;
   }
 }
@@ -471,7 +478,44 @@ void main() {
       expect(budgetField.enabled, isTrue);
     });
 
-    testWidgets('fields are disabled while the controller is saving', (
+    testWidgets('fields are disabled while submit is in flight', (
+      tester,
+    ) async {
+      final fake = FakeCategoryController()..submitGate = Completer<bool>();
+      await tester.pumpWidget(
+        wrapTest(child: const CategoryFormView(), overrides: _withFake(fake)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'Food');
+      await tester.ensureVisible(find.text('Crear'));
+      await tester.tap(find.text('Crear'));
+      await tester.pump();
+
+      expect(fake.submitCount, 1);
+      final nameField = tester.widget<TextFormField>(
+        find.byType(TextFormField).at(0),
+      );
+      final budgetField = tester.widget<TextFormField>(
+        find.byType(TextFormField).at(1),
+      );
+      expect(nameField.enabled, isFalse);
+      expect(budgetField.enabled, isFalse);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+
+      fake.submitGate!.complete(false);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).at(0)).enabled,
+        isTrue,
+      );
+    });
+
+    testWidgets('fields stay enabled with controller in initial AsyncLoading', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -484,15 +528,17 @@ void main() {
           ],
         ),
       );
-      // The saving state shows an indeterminate spinner → pumpAndSettle never
-      // settles, so pump fixed frames instead.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
-      final nameField = tester.widget<TextFormField>(
-        find.byType(TextFormField).at(0),
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).at(0)).enabled,
+        isTrue,
       );
-      expect(nameField.enabled, isFalse);
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
+        isTrue,
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
     });
   });
 }

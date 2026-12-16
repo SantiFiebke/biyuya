@@ -508,6 +508,35 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets('form stays enabled with controller in initial AsyncLoading', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ExpenseFormView(),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            expenseControllerProvider.overrideWithValue(
+              const AsyncLoading<List<Expense>>(),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).first).enabled,
+        isTrue,
+      );
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNotNull,
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
   });
 
   group('ExpenseFormView - category prefill', () {

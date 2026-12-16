@@ -1,10 +1,9 @@
-import 'dart:convert';
-
+import 'package:biyuya/src/core/data/local/json_prefs.dart';
 import 'package:biyuya/src/core/data/models/user_profile_model.dart';
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:logger/logger.dart';
 
-/// Local cache for the current user profile backed by [SharedPreferences].
+/// Local cache for the current user profile backed by SharedPreferences.
 ///
 /// Plain class (no Riverpod annotation) so it can be injected.
 class ProfileCache {
@@ -13,29 +12,29 @@ class ProfileCache {
   static const _key = 'cached_profile';
 
   Future<void> save(UserProfile profile) async {
-    final prefs = await SharedPreferences.getInstance();
-    final model = UserProfileModel(
-      id: profile.id,
-      name: profile.name,
-      lastName: profile.lastName,
-      householdId: profile.householdId,
-      role: profile.role,
-    );
-    await prefs.setString(_key, jsonEncode(model.toJson()));
-  }
-
-  Future<UserProfile?> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null) {
-      return null;
+    try {
+      final model = UserProfileModel(
+        id: profile.id,
+        name: profile.name,
+        lastName: profile.lastName,
+        householdId: profile.householdId,
+        role: profile.role,
+      );
+      await writeJson(_key, model.toJson());
+    } on Exception catch (e, st) {
+      // Cache is best-effort: a storage failure must not break the caller.
+      Logger().w('ProfileCache.save failed', error: e, stackTrace: st);
     }
-
-    return UserProfileModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
-  Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
+  Future<UserProfile?> load() {
+    return readJson(_key, (decoded) {
+      if (decoded is! Map<String, dynamic>) {
+        return null;
+      }
+      return UserProfileModel.fromJson(decoded);
+    });
   }
+
+  Future<void> clear() => removeJson(_key);
 }

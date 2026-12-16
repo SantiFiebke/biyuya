@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
@@ -15,6 +17,8 @@ import '../../../../helpers/test_helpers.dart';
 class _FakeExpenseRepository implements ExpenseRepositoryBase {
   final List<({int householdId, int year, int month})> monthCalls = [];
   final Map<String, List<Expense>> expensesByMonth = <String, List<Expense>>{};
+  final Map<String, Completer<Result<List<Expense>, ExpenseFailure>>> gates =
+      <String, Completer<Result<List<Expense>, ExpenseFailure>>>{};
   List<Expense> allExpenses = const <Expense>[];
   ExpenseFailure? failure;
 
@@ -25,6 +29,10 @@ class _FakeExpenseRepository implements ExpenseRepositoryBase {
     required int month,
   }) async {
     monthCalls.add((householdId: householdId, year: year, month: month));
+    final gate = gates['$year-$month'];
+    if (gate != null) {
+      return await gate.future;
+    }
     final failure = this.failure;
     if (failure != null) {
       return Error(failure);
@@ -81,6 +89,32 @@ class _FakeExpenseRepository implements ExpenseRepositoryBase {
     DateTime? endDate,
     String? userUuid,
   }) async => throw UnimplementedError();
+}
+
+/// Income repository with per-month gates to hold fetches open during
+/// concurrency tests.
+class _GatedIncomeRepository extends FakeIncomeRepository {
+  final List<({int householdId, int year, int month})> monthCalls = [];
+  final Map<String, Completer<Result<List<Income>, IncomeFailure>>> gates =
+      <String, Completer<Result<List<Income>, IncomeFailure>>>{};
+
+  @override
+  Future<Result<List<Income>, IncomeFailure>> getIncomesByMonth({
+    required int householdId,
+    required int year,
+    required int month,
+  }) {
+    monthCalls.add((householdId: householdId, year: year, month: month));
+    final gate = gates['$year-$month'];
+    if (gate != null) {
+      return gate.future;
+    }
+    return super.getIncomesByMonth(
+      householdId: householdId,
+      year: year,
+      month: month,
+    );
+  }
 }
 
 void main() {
@@ -192,6 +226,103 @@ void main() {
         categories: categories,
       );
 
+      expect(result.isError(), isTrue);
+      final failure = result.when(
+        (report) => throw StateError('expected Error, got $report'),
+        (failure) => failure,
+      );
+      expect(failure, isA<ReportFailure>());
+      expect(failure.message, contains('db exploded'));
+    });
+
+    test(
+      'starts current, previous and income fetches before awaiting any',
+      () async {
+        final current = Completer<Result<List<Expense>, ExpenseFailure>>();
+        final previous = Completer<Result<List<Expense>, ExpenseFailure>>();
+        final incomes = Completer<Result<List<Income>, IncomeFailure>>();
+        final gatedIncome = _GatedIncomeRepository();
+        final repo = ReportRepositoryImpl(expenseRepo, gatedIncome);
+        expenseRepo.gates['2026-9'] = current;
+        expenseRepo.gates['2026-8'] = previous;
+        gatedIncome.gates['2026-9'] = incomes;
+
+        final future = repo.getMonthlyReport(
+          householdId: 1,
+          year: 2026,
+          month: 9,
+          categories: categories,
+        );
+        await waitForLoad();
+
+        expect(
+          expenseRepo.monthCalls,
+          containsAll(<({int householdId, int year, int month})>[
+            (householdId: 1, year: 2026, month: 9),
+            (householdId: 1, year: 2026, month: 8),
+          ]),
+        );
+        expect(
+          gatedIncome.monthCalls,
+          contains((householdId: 1, year: 2026, month: 9)),
+        );
+
+        // Complete out of order: incomes, previous month, then current month.
+        incomes.complete(const Success(<Income>[]));
+        await waitForLoad();
+        previous.complete(
+          Success([makeExpense(id: 3, amount: 200, date: DateTime(2026, 8))]),
+        );
+        await waitForLoad();
+        current.complete(
+          Success([
+            makeExpense(amount: 300, date: DateTime(2026, 9)),
+            makeExpense(
+              id: 2,
+              amount: 150,
+              categoryId: 2,
+              date: DateTime(2026, 9),
+            ),
+          ]),
+        );
+
+        final result = await future;
+        final report = result.when(
+          (report) => report,
+          (failure) => throw StateError('expected Success, got $failure'),
+        );
+        expect(report.total, 450);
+        expect(report.previousTotal, 200);
+        expect(report.variation, closeTo(125.0, 0.001));
+      },
+    );
+
+    test('concurrent failure still maps to Error(ReportFailure)', () async {
+      final current = Completer<Result<List<Expense>, ExpenseFailure>>();
+      final previous = Completer<Result<List<Expense>, ExpenseFailure>>();
+      final incomes = Completer<Result<List<Income>, IncomeFailure>>();
+      final gatedIncome = _GatedIncomeRepository();
+      final repo = ReportRepositoryImpl(expenseRepo, gatedIncome);
+      expenseRepo.gates['2026-9'] = current;
+      expenseRepo.gates['2026-8'] = previous;
+      gatedIncome.gates['2026-9'] = incomes;
+
+      final future = repo.getMonthlyReport(
+        householdId: 1,
+        year: 2026,
+        month: 9,
+        categories: categories,
+      );
+      await waitForLoad();
+
+      expect(expenseRepo.monthCalls, hasLength(2));
+      expect(gatedIncome.monthCalls, hasLength(1));
+
+      current.complete(const Error(ExpenseFailure('db exploded')));
+      previous.complete(const Success(<Expense>[]));
+      incomes.complete(const Success(<Income>[]));
+
+      final result = await future;
       expect(result.isError(), isTrue);
       final failure = result.when(
         (report) => throw StateError('expected Error, got $report'),
