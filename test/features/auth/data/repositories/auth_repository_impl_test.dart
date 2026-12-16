@@ -97,9 +97,8 @@ void main() {
     when(queryBuilder.select).thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.eq('id', userId)).thenAnswer((_) => filterBuilder);
     when(filterBuilder.single).thenAnswer((_) => transformBuilder);
-    when(
-      () => transformBuilder.timeout(kNetworkTimeout),
-    ).thenAnswer((_) => response());
+    when(() => transformBuilder.timeout(kNetworkTimeout))
+        .thenAnswer((_) => response());
   }
 
   group('AuthRepositoryImpl.getUserProfile offline fallback', () {
@@ -165,15 +164,13 @@ void main() {
 
         when(() => client.from('profiles')).thenAnswer((_) => queryBuilder);
         when(queryBuilder.select).thenAnswer((_) => filterBuilder);
-        when(
-          () => filterBuilder.eq('id', 'user-1'),
-        ).thenAnswer((_) => filterBuilder);
+        when(() => filterBuilder.eq('id', 'user-1'))
+            .thenAnswer((_) => filterBuilder);
         when(filterBuilder.single).thenAnswer((_) => transformBuilder);
         // Stub only matches the production bound (kNetworkTimeout); a different
         // duration would leave the call unstubbed and fail the test.
-        when(
-          () => transformBuilder.timeout(kNetworkTimeout),
-        ).thenAnswer((_) => neverCompleting.timeout(kNetworkTimeout));
+        when(() => transformBuilder.timeout(kNetworkTimeout))
+            .thenAnswer((_) => neverCompleting.timeout(kNetworkTimeout));
 
         Result<UserProfile, AuthFailure>? result;
         unawaited(

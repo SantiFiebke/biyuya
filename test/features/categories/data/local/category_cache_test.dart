@@ -6,8 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../helpers/test_helpers.dart';
 
 class _ThrowingCategory extends Category {
-  new()
-    : super(id: 99, name: 'x', householdId: 1, createdAt: DateTime(2025));
+  new() : super(id: 99, name: 'x', householdId: 1, createdAt: DateTime(2025));
 
   @override
   String get name => throw Exception('storage failure');

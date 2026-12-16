@@ -1,11 +1,34 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
+import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/onboarding_controller.dart';
 import 'package:biyuya/src/features/auth/provider/auth_repository_provider.dart';
+import 'package:biyuya/src/features/auth/provider/household_members_provider.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
+import 'package:biyuya/src/features/projects/domain/repositories/project_repository_base.dart';
+import 'package:biyuya/src/features/projects/provider/project_repository_provider.dart';
+import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:multiple_result/multiple_result.dart' as mr;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MockProjectRepository extends Mock implements ProjectRepositoryBase;
+
+class FakeHouseholdSession extends AuthSessionController {
+  @override
+  FutureOr<UserProfile?> build() => const UserProfile(
+    id: 'u-1',
+    name: 'Ada',
+    lastName: 'Lovelace',
+    householdId: '1',
+  );
+}
 
 class FakeAuthRepository implements AuthRepositoryBase {
   final List<String> calls = [];
@@ -78,7 +101,10 @@ class FakeAuthRepository implements AuthRepositoryBase {
   @override
   Future<mr.Result<List<UserProfile>, AuthFailure>> getHouseholdMembers({
     required int householdId,
-  }) => throw UnimplementedError();
+  }) async {
+    calls.add('getHouseholdMembers');
+    return const mr.Success(<UserProfile>[]);
+  }
 
   @override
   Future<mr.Result<void, AuthFailure>> leaveHousehold() =>
@@ -99,6 +125,7 @@ void main() {
   late FakeAuthRepository fake;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     fake = FakeAuthRepository();
   });
 
@@ -196,6 +223,93 @@ void main() {
 
         final state = container.read(onboardingControllerProvider);
         expect(state, isA<AsyncError<Household?>>());
+      },
+    );
+  });
+
+  group('OnboardingController invalidates household-scoped providers', () {
+    late MockProjectRepository projectRepo;
+    late int projectLoads;
+
+    /// Session with a household so members/projects actually load and their
+    /// post-invalidation rebuild is observable.
+    ProviderContainer scopedContainer() {
+      projectRepo = MockProjectRepository();
+      projectLoads = 0;
+      when(
+        () => projectRepo.getProjects(householdId: any(named: 'householdId')),
+      ).thenAnswer((_) async {
+        projectLoads++;
+        return const mr.Success(<Project>[]);
+      });
+      when(
+        () => projectRepo.getContributions(
+          householdId: any(named: 'householdId'),
+        ),
+      ).thenAnswer((_) async => const mr.Success(<ProjectContribution>[]));
+
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(fake),
+          authSessionControllerProvider.overrideWith(FakeHouseholdSession.new),
+          projectRepositoryProvider.overrideWithValue(projectRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container
+        ..listen(householdMembersProvider, (_, _) {})
+        ..listen(projectsOverviewProvider, (_, _) {});
+    }
+
+    int memberLoads() =>
+        fake.calls.where((call) => call == 'getHouseholdMembers').length;
+
+    test(
+      'createNewHousehold re-runs members and the project overview',
+      () async {
+        fake.nextResult = mr.Success(
+          Household(id: 'h-1', name: 'Casa', createdAt: DateTime(2025)),
+        );
+        final container = scopedContainer();
+        await pumpEventQueue();
+
+        expect(memberLoads(), 1);
+        expect(projectLoads, 1);
+
+        await container
+            .read(onboardingControllerProvider.notifier)
+            .createNewHousehold('Casa');
+        await pumpEventQueue();
+
+        expect(memberLoads(), 2, reason: 'members were not invalidated');
+        expect(projectLoads, 2, reason: 'projectsOverview was not invalidated');
+      },
+    );
+
+    test(
+      'joinExistingHousehold re-runs members and the project overview',
+      () async {
+        fake.nextJoinResult = const mr.Success(
+          UserProfile(
+            id: 'u-1',
+            name: 'Ada',
+            lastName: 'Lovelace',
+            householdId: '1',
+          ),
+        );
+        final container = scopedContainer();
+        await pumpEventQueue();
+
+        expect(memberLoads(), 1);
+        expect(projectLoads, 1);
+
+        await container
+            .read(onboardingControllerProvider.notifier)
+            .joinExistingHousehold('ABC123');
+        await pumpEventQueue();
+
+        expect(memberLoads(), 2, reason: 'members were not invalidated');
+        expect(projectLoads, 2, reason: 'projectsOverview was not invalidated');
       },
     );
   });

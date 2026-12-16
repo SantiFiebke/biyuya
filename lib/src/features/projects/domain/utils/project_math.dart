@@ -151,9 +151,8 @@ int compareProjectPriority({
   required Project projectB,
   required double? pctB,
 }) {
-  final byStatus = _statusRank(
-    projectA.status,
-  ).compareTo(_statusRank(projectB.status));
+  final byStatus = _statusRank(projectA.status)
+      .compareTo(_statusRank(projectB.status));
   if (byStatus != 0) {
     return byStatus;
   }

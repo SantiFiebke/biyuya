@@ -116,9 +116,8 @@ class _UserInfoCard extends StatelessWidget {
                 children: [
                   Text(
                     '${userProfile.name} ${userProfile.lastName}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -276,8 +275,7 @@ void _toggleDebtSettlement(
         final confirmed = await showConfirmActionDialog(
           context: context,
           title: 'Liquidación de deudas',
-          content:
-              'Si comparten gastos, acá vas a ver quién le debe a quién y cuánto. La app suma lo que pagó cada uno y calcula las transferencias para quedar a mano. ¿La activamos?',
+          content: 'Si comparten gastos, acá vas a ver quién le debe a quién y cuánto. La app suma lo que pagó cada uno y calcula las transferencias para quedar a mano. ¿La activamos?',
           confirmLabel: 'Activar',
         );
         if (!confirmed || !context.mounted) {
@@ -314,8 +312,7 @@ void _toggleMonthProjection(
         final confirmed = await showConfirmActionDialog(
           context: context,
           title: 'Proyección fin de mes',
-          content:
-              'Te muestra cuánto vas a gastar al terminar el mes, siguiendo el ritmo que llevás hasta ahora. Ojo: es un cálculo simple, no distingue gastos de una sola vez (tarjetas, servicios, cuotas), así que puede variar. ¿La activamos?',
+          content: 'Te muestra cuánto vas a gastar al terminar el mes, siguiendo el ritmo que llevás hasta ahora. Ojo: es un cálculo simple, no distingue gastos de una sola vez (tarjetas, servicios, cuotas), así que puede variar. ¿La activamos?',
           confirmLabel: 'Activar',
         );
         if (!confirmed || !context.mounted) {
@@ -409,8 +406,7 @@ class _HouseholdActionsCard extends ConsumerWidget {
                 final confirmed = await showConfirmActionDialog(
                   context: context,
                   title: 'Salir del hogar',
-                  content:
-                      '¿Seguro que querés salir de este hogar? Tus gastos quedarán en el hogar.',
+                  content: '¿Seguro que querés salir de este hogar? Tus gastos quedarán en el hogar.',
                   confirmLabel: 'Salir',
                   isDestructive: true,
                 );
@@ -453,8 +449,7 @@ class _DeleteAccountTile extends ConsumerWidget {
           final confirmed = await showConfirmActionDialog(
             context: context,
             title: 'Eliminar cuenta',
-            content:
-                '¿Seguro que querés eliminar tu cuenta? Se borrarán todos tus datos de forma permanente.',
+            content: '¿Seguro que querés eliminar tu cuenta? Se borrarán todos tus datos de forma permanente.',
             confirmLabel: 'Eliminar',
             isDestructive: true,
           );

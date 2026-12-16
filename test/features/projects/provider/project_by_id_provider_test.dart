@@ -28,9 +28,8 @@ void main() {
   group('ProjectById', () {
     test('returns the project when found', () async {
       final project = makeProject(id: 7, name: 'Auto');
-      when(
-        () => repository.getProjectById(id: 7),
-      ).thenAnswer((_) async => Success(project));
+      when(() => repository.getProjectById(id: 7))
+          .thenAnswer((_) async => Success(project));
 
       final container = createContainer();
       final result = await container.read(projectByIdProvider(id: 7).future);

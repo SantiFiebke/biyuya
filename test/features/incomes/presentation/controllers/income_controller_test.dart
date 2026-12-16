@@ -49,8 +49,7 @@ class OrderRecordingSyncService extends IncomeSyncService {
 
 /// In-memory [PendingIncomeStore] — never touches SharedPreferences.
 class FakePendingIncomeStore extends PendingIncomeStore {
-  new([List<Income> initial = const []])
-    : _items = [...initial];
+  new([List<Income> initial = const []]) : _items = [...initial];
 
   final List<Income> _items;
 
@@ -461,9 +460,8 @@ void main() {
         makeIncome(),
         makeIncome(id: 2),
       ]);
-      when(
-        () => mockRepo.deleteIncome(id: 1),
-      ).thenAnswer((_) async => const Success(null));
+      when(() => mockRepo.deleteIncome(id: 1))
+          .thenAnswer((_) async => const Success(null));
 
       final result = await notifier.deleteIncome(id: 1);
 

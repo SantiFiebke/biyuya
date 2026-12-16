@@ -133,9 +133,8 @@ void main() {
         ]);
         final repo = MockCategoryRepository();
         final network = Completer<Result<List<Category>, CategoryFailure>>();
-        when(
-          () => repo.getCategories(householdId: 1),
-        ).thenAnswer((_) => network.future);
+        when(() => repo.getCategories(householdId: 1))
+            .thenAnswer((_) => network.future);
         final c = makeCacheContainer(repo);
         final sub = c.listen(categoryControllerProvider, (_, _) {});
         addTearDown(sub.close);
@@ -163,9 +162,8 @@ void main() {
       ]);
       final repo = MockCategoryRepository();
       final network = Completer<Result<List<Category>, CategoryFailure>>();
-      when(
-        () => repo.getCategories(householdId: 1),
-      ).thenAnswer((_) => network.future);
+      when(() => repo.getCategories(householdId: 1))
+          .thenAnswer((_) => network.future);
       final c = makeCacheContainer(repo);
       final sub = c.listen(categoryControllerProvider, (_, _) {});
       addTearDown(sub.close);
@@ -189,9 +187,8 @@ void main() {
       });
       final repo = MockCategoryRepository();
       final remote = makeCategory(id: 20, name: 'Remote');
-      when(
-        () => repo.getCategories(householdId: 1),
-      ).thenAnswer((_) async => Success([remote]));
+      when(() => repo.getCategories(householdId: 1))
+          .thenAnswer((_) async => Success([remote]));
       final c = makeCacheContainer(repo);
       final sub = c.listen(categoryControllerProvider, (_, _) {});
       addTearDown(sub.close);
@@ -205,9 +202,8 @@ void main() {
     test('network failure with valid cache keeps cached data', () async {
       await const CategoryCache().save([makeCategory(id: 10, name: 'Cached')]);
       final repo = MockCategoryRepository();
-      when(
-        () => repo.getCategories(householdId: 1),
-      ).thenAnswer((_) async => const Error(CategoryFailure('down')));
+      when(() => repo.getCategories(householdId: 1))
+          .thenAnswer((_) async => const Error(CategoryFailure('down')));
       final c = makeCacheContainer(repo);
       final sub = c.listen(categoryControllerProvider, (_, _) {});
       addTearDown(sub.close);
@@ -284,14 +280,12 @@ void main() {
         ).thenAnswer((_) async => updateResult);
       }
       if (deleteResult != null) {
-        when(
-          () => repo.deleteCategory(id: any(named: 'id')),
-        ).thenAnswer((_) async => deleteResult);
+        when(() => repo.deleteCategory(id: any(named: 'id')))
+            .thenAnswer((_) async => deleteResult);
       }
       // Default getCategories to empty for the load path.
-      when(
-        () => repo.getCategories(householdId: any(named: 'householdId')),
-      ).thenAnswer((_) async => const Success([]));
+      when(() => repo.getCategories(householdId: any(named: 'householdId')))
+          .thenAnswer((_) async => const Success([]));
       return repo;
     }
 
@@ -424,9 +418,8 @@ void main() {
             kind: CategoryKind.income,
           ),
         ).thenAnswer((_) async => Success(newCat));
-        when(
-          () => repo.getCategories(householdId: any(named: 'householdId')),
-        ).thenAnswer((_) async => const Success([]));
+        when(() => repo.getCategories(householdId: any(named: 'householdId')))
+            .thenAnswer((_) async => const Success([]));
 
         final c = ProviderContainer(
           overrides: [
@@ -487,9 +480,8 @@ void main() {
             kind: CategoryKind.income,
           ),
         ).thenAnswer((_) async => Success(updated));
-        when(
-          () => repo.getCategories(householdId: any(named: 'householdId')),
-        ).thenAnswer((_) async => const Success([]));
+        when(() => repo.getCategories(householdId: any(named: 'householdId')))
+            .thenAnswer((_) async => const Success([]));
 
         final c = ProviderContainer(
           overrides: [
@@ -533,9 +525,8 @@ void main() {
           kind: any(named: 'kind'),
         ),
       ).thenAnswer((_) async => Success(newCat));
-      when(
-        () => repo.getCategories(householdId: any(named: 'householdId')),
-      ).thenAnswer((_) async => const Success([]));
+      when(() => repo.getCategories(householdId: any(named: 'householdId')))
+          .thenAnswer((_) async => const Success([]));
 
       final c = ProviderContainer(
         overrides: [
@@ -618,60 +609,57 @@ void main() {
         expect(created, isNot(contains('Sueldo')));
       });
 
-      test(
-        'stores the repository-returned categories, not fabricated ones',
-        () async {
-          // Ids/householdId of the mock deliberately differ from the seeded state
-          // and from 1, so a regressed controller (synthetic ids/hardcoded
-          // householdId) cannot pass.
-          final nextId = <String, int>{
-            for (final (i, name) in incomeDefaults.indexed) name: 10 + i,
-          };
-          final c = makeCrud(
-            onCreate: (name) => Success(
-              makeCategory(
-                id: nextId[name]!,
-                name: name,
-                householdId: 7,
-                kind: CategoryKind.income,
-              ),
+      test('stores the repository-returned categories, not fabricated ones', () async {
+        // Ids/householdId of the mock deliberately differ from the seeded state
+        // and from 1, so a regressed controller (synthetic ids/hardcoded
+        // householdId) cannot pass.
+        final nextId = <String, int>{
+          for (final (i, name) in incomeDefaults.indexed) name: 10 + i,
+        };
+        final c = makeCrud(
+          onCreate: (name) => Success(
+            makeCategory(
+              id: nextId[name]!,
+              name: name,
+              householdId: 7,
+              kind: CategoryKind.income,
             ),
-          );
-          addTearDown(c.dispose);
+          ),
+        );
+        addTearDown(c.dispose);
 
-          // Keep the autoDispose provider alive so build()'s _loadCategories
-          // is not re-scheduled at the next read; let it settle, then seed.
-          final sub = c.listen(categoryControllerProvider, (_, _) {});
-          addTearDown(sub.close);
-          await _drain();
-          final notifier = c.read(categoryControllerProvider.notifier);
-          notifier.state = AsyncData<List<Category>>([
-            makeCategory(id: 5, name: 'Vieja A', householdId: 2),
-            makeCategory(id: 6, name: 'Vieja B', householdId: 2),
-            makeCategory(id: 7, name: 'Vieja C', householdId: 2),
-          ]);
+        // Keep the autoDispose provider alive so build()'s _loadCategories
+        // is not re-scheduled at the next read; let it settle, then seed.
+        final sub = c.listen(categoryControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await _drain();
+        final notifier = c.read(categoryControllerProvider.notifier);
+        notifier.state = AsyncData<List<Category>>([
+          makeCategory(id: 5, name: 'Vieja A', householdId: 2),
+          makeCategory(id: 6, name: 'Vieja B', householdId: 2),
+          makeCategory(id: 7, name: 'Vieja C', householdId: 2),
+        ]);
 
-          final added = await notifier.addSuggestedIncomeCategories();
+        final added = await notifier.addSuggestedIncomeCategories();
 
-          expect(added, incomeDefaults.length);
-          final state = notifier.state.value!;
-          expect(state, hasLength(3 + incomeDefaults.length));
-          expect(state.map((c) => c.id).toList(), [
-            5,
-            6,
-            7,
-            ...incomeDefaults.map((n) => nextId[n]!),
-          ]);
-          final createdInState = state.where((c) => c.id >= 10).toList();
-          expect(createdInState, hasLength(incomeDefaults.length));
-          expect(createdInState.every((c) => c.householdId == 7), isTrue);
-          expect(createdInState.map((c) => c.name), incomeDefaults);
-          // The seeded categories survive untouched.
-          final keptInState = state.where((c) => c.id <= 7).toList();
-          expect(keptInState, hasLength(3));
-          expect(keptInState.every((c) => c.householdId == 2), isTrue);
-        },
-      );
+        expect(added, incomeDefaults.length);
+        final state = notifier.state.value!;
+        expect(state, hasLength(3 + incomeDefaults.length));
+        expect(state.map((c) => c.id).toList(), [
+          5,
+          6,
+          7,
+          ...incomeDefaults.map((n) => nextId[n]!),
+        ]);
+        final createdInState = state.where((c) => c.id >= 10).toList();
+        expect(createdInState, hasLength(incomeDefaults.length));
+        expect(createdInState.every((c) => c.householdId == 7), isTrue);
+        expect(createdInState.map((c) => c.name), incomeDefaults);
+        // The seeded categories survive untouched.
+        final keptInState = state.where((c) => c.id <= 7).toList();
+        expect(keptInState, hasLength(3));
+        expect(keptInState.every((c) => c.householdId == 2), isTrue);
+      });
 
       test('is idempotent across two consecutive calls', () async {
         final created = <String>[];

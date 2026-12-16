@@ -247,11 +247,7 @@ class _ProjectCardHeader extends StatelessWidget {
 
 /// Nombre del proyecto y línea 'Aportado de objetivo'.
 class _ProjectCardTitles extends StatelessWidget {
-  const new({
-    required this.name,
-    required this.total,
-    required this.target,
-  });
+  const new({required this.name, required this.total, required this.target});
 
   final String name;
 

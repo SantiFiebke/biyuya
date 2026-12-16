@@ -54,8 +54,7 @@ class OrderRecordingSyncService extends ExpenseSyncService {
 
 /// In-memory [PendingExpenseStore] — never touches SharedPreferences.
 class FakePendingExpenseStore extends PendingExpenseStore {
-  new([List<Expense> initial = const []])
-    : _items = [...initial];
+  new([List<Expense> initial = const []]) : _items = [...initial];
 
   final List<Expense> _items;
 
@@ -1006,9 +1005,8 @@ void main() {
       await waitForLoad();
       await pumpForSync();
 
-      when(
-        () => mockRepo.deleteExpense(id: 1),
-      ).thenAnswer((_) async => const Success(null));
+      when(() => mockRepo.deleteExpense(id: 1))
+          .thenAnswer((_) async => const Success(null));
 
       final notifier = container.read(expenseControllerProvider.notifier);
       final result = await notifier.deleteExpense(id: 1);

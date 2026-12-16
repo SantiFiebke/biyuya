@@ -1,7 +1,9 @@
 import 'package:biyuya/src/features/auth/domain/entities/household.dart';
 import 'package:biyuya/src/features/auth/provider/auth_repository_provider.dart';
+import 'package:biyuya/src/features/auth/provider/household_members_provider.dart';
 import 'package:biyuya/src/features/auth/provider/household_provider.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
+import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'onboarding_controller.g.dart';
@@ -22,9 +24,7 @@ class OnboardingController extends _$OnboardingController {
 
     result.when(
       (household) {
-        ref
-          ..invalidate(categoryControllerProvider)
-          ..invalidate(householdNameProvider);
+        _invalidateHouseholdScoped();
         state = AsyncData(household);
       },
       (failure) {
@@ -42,14 +42,22 @@ class OnboardingController extends _$OnboardingController {
 
     result.when(
       (success) {
-        ref
-          ..invalidate(categoryControllerProvider)
-          ..invalidate(householdNameProvider);
+        _invalidateHouseholdScoped();
         state = const AsyncData(null);
       },
       (failure) {
         state = AsyncError(failure as Object, StackTrace.current);
       },
     );
+  }
+
+  /// Every household-scoped provider that may still hold the previous
+  /// household's data (or nothing, before this one existed).
+  void _invalidateHouseholdScoped() {
+    ref
+      ..invalidate(categoryControllerProvider)
+      ..invalidate(householdNameProvider)
+      ..invalidate(householdMembersProvider)
+      ..invalidate(projectsOverviewProvider);
   }
 }

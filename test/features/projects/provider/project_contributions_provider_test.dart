@@ -116,14 +116,13 @@ void main() {
 
   group('projectContributions', () {
     test('returns remote contributions ordered by date descending', () async {
-      when(
-        () => repository.getContributions(householdId: 1, projectId: 1),
-      ).thenAnswer(
-        (_) async => Success([
-          makeContribution(date: DateTime(2026, 1, 5)),
-          makeContribution(id: 2, date: DateTime(2026, 1, 10)),
-        ]),
-      );
+      when(() => repository.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer(
+            (_) async => Success([
+              makeContribution(date: DateTime(2026, 1, 5)),
+              makeContribution(id: 2, date: DateTime(2026, 1, 10)),
+            ]),
+          );
 
       final container = createContainer();
       final contributions = await container.read(
@@ -136,14 +135,13 @@ void main() {
     test(
       'merges pending contributions of this project only, date desc',
       () async {
-        when(
-          () => repository.getContributions(householdId: 1, projectId: 1),
-        ).thenAnswer(
-          (_) async => Success([
-            makeContribution(date: DateTime(2026, 1, 10)),
-            makeContribution(id: 2, date: DateTime(2026, 1, 5)),
-          ]),
-        );
+        when(() => repository.getContributions(householdId: 1, projectId: 1))
+            .thenAnswer(
+              (_) async => Success([
+                makeContribution(date: DateTime(2026, 1, 10)),
+                makeContribution(id: 2, date: DateTime(2026, 1, 5)),
+              ]),
+            );
 
         final container = createContainer(
           pending: [
@@ -174,18 +172,17 @@ void main() {
     );
 
     test('a pending already synced (same clientId) is listed once', () async {
-      when(
-        () => repository.getContributions(householdId: 1, projectId: 1),
-      ).thenAnswer(
-        (_) async => Success([
-          makeContribution(
-            id: 7,
-            amount: 300,
-            date: DateTime(2026, 1, 10),
-            clientId: 'c1',
-          ),
-        ]),
-      );
+      when(() => repository.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer(
+            (_) async => Success([
+              makeContribution(
+                id: 7,
+                amount: 300,
+                date: DateTime(2026, 1, 10),
+                clientId: 'c1',
+              ),
+            ]),
+          );
 
       final container = createContainer(
         pending: [
@@ -207,9 +204,8 @@ void main() {
     });
 
     test('remote failure with pending shows only the pending ones', () async {
-      when(
-        () => repository.getContributions(householdId: 1, projectId: 1),
-      ).thenAnswer((_) async => const Error(ProjectFailure('offline')));
+      when(() => repository.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer((_) async => const Error(ProjectFailure('offline')));
 
       final container = createContainer(
         pending: [
@@ -239,9 +235,8 @@ void main() {
     test(
       'remote failure without pending surfaces AsyncError(StateError)',
       () async {
-        when(
-          () => repository.getContributions(householdId: 1, projectId: 1),
-        ).thenAnswer((_) async => const Error(ProjectFailure('offline')));
+        when(() => repository.getContributions(householdId: 1, projectId: 1))
+            .thenAnswer((_) async => const Error(ProjectFailure('offline')));
 
         final container = createContainer();
         final future = container.read(

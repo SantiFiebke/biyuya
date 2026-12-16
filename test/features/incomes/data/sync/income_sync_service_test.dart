@@ -9,8 +9,7 @@ import 'package:multiple_result/multiple_result.dart';
 
 /// In-memory [PendingIncomeStore] — no SharedPreferences.
 class FakePendingIncomeStore extends PendingIncomeStore {
-  new([List<Income> initial = const []])
-    : _items = [...initial];
+  new([List<Income> initial = const []]) : _items = [...initial];
 
   final List<Income> _items;
 

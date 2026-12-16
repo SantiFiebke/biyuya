@@ -37,9 +37,8 @@ class InviteCodeSheet extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               'Invitar a tu hogar',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 24),
             // Steps
@@ -66,10 +65,8 @@ class InviteCodeSheet extends StatelessWidget {
               child: Text(
                 inviteCode,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 8,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 8),
               ),
             ),
             const SizedBox(height: 16),

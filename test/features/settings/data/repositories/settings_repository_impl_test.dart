@@ -56,13 +56,11 @@ void main() {
     final transformBuilder = _MockMaybeSingleBuilder();
     when(() => client.from('user_settings')).thenAnswer((_) => queryBuilder);
     when(queryBuilder.select).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.eq('user_id', userId),
-    ).thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.eq('user_id', userId))
+        .thenAnswer((_) => filterBuilder);
     when(filterBuilder.maybeSingle).thenAnswer((_) => transformBuilder);
-    when(
-      () => transformBuilder.timeout(kNetworkTimeout),
-    ).thenAnswer((_) => response());
+    when(() => transformBuilder.timeout(kNetworkTimeout))
+        .thenAnswer((_) => response());
   }
 
   group('SettingsRepositoryImpl.getSettings cache', () {
@@ -154,12 +152,10 @@ void main() {
       final queryBuilder = _MockQueryBuilder();
       final filterBuilder = _MockFilterBuilder();
       when(() => client.from('user_settings')).thenAnswer((_) => queryBuilder);
-      when(
-        () => queryBuilder.upsert(any(), onConflict: 'user_id'),
-      ).thenAnswer((_) => filterBuilder);
-      when(
-        () => filterBuilder.timeout(kNetworkTimeout),
-      ).thenAnswer((_) async => const <Map<String, dynamic>>[]);
+      when(() => queryBuilder.upsert(any(), onConflict: 'user_id'))
+          .thenAnswer((_) => filterBuilder);
+      when(() => filterBuilder.timeout(kNetworkTimeout))
+          .thenAnswer((_) async => const <Map<String, dynamic>>[]);
     }
 
     test('successful save updates the cache for the user', () async {

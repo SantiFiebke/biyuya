@@ -1,8 +1,10 @@
+import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/expense_totals.dart';
 import 'package:biyuya/src/features/expenses/domain/utils/duplicate_detection.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'home_derived_provider.g.dart';
@@ -32,8 +34,13 @@ class HomeDerived {
 @riverpod
 HomeDerived homeDerived(Ref ref) {
   // React to changes via watch(); values extracted from cached state.
-  final expenses = ref.watch(expenseControllerProvider).value ?? const [];
-  final categories = ref.watch(categoryControllerProvider).value ?? const [];
+  // select: a loading/error flip that keeps the same list must not recompute.
+  final expenses = ref.watch(
+    expenseControllerProvider.select((s) => s.value ?? const <Expense>[]),
+  );
+  final categories = ref.watch(
+    categoryControllerProvider.select((s) => s.value ?? const <Category>[]),
+  );
   final referenceDate = DateTime.now();
 
   final monthlyTotal = sumCountableBy(

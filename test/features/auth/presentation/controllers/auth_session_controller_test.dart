@@ -26,12 +26,10 @@ void main() {
     authStateController = StreamController<UserProfile?>();
     profileController = StreamController<UserProfile?>();
 
-    when(
-      () => mockRepo.onAuthStateChanged,
-    ).thenAnswer((_) => authStateController.stream);
-    when(
-      () => mockRepo.onProfileChanged(userId: any(named: 'userId')),
-    ).thenAnswer((_) => profileController.stream);
+    when(() => mockRepo.onAuthStateChanged)
+        .thenAnswer((_) => authStateController.stream);
+    when(() => mockRepo.onProfileChanged(userId: any(named: 'userId')))
+        .thenAnswer((_) => profileController.stream);
     when(() => mockRepo.signOut()).thenAnswer((_) async => const Success(null));
   });
 

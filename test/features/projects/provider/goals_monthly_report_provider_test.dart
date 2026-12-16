@@ -69,9 +69,8 @@ void main() {
 
   group('goalsMonthlyReport', () {
     test('keeps the sign of contributions inside the selected month', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => Success([
           makeContribution(amount: 100, date: thisMonth(3)),
@@ -98,9 +97,8 @@ void main() {
     });
 
     test('a month that nets zero still counts as movement', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => Success([
           makeContribution(amount: 100, date: thisMonth(3)),
@@ -120,9 +118,8 @@ void main() {
     });
 
     test('is false when the selected month has no movement', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => Success([
           // Otro mes: hay aportes y avance, pero el mes del reporte no se movió.
@@ -250,12 +247,10 @@ void main() {
     );
 
     test('isCurrentMonth is true for the running month', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => const Success([]));
-      when(
-        () => repository.getContributions(householdId: 1),
-      ).thenAnswer((_) async => const Success([]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => const Success([]));
+      when(() => repository.getContributions(householdId: 1))
+          .thenAnswer((_) async => const Success([]));
 
       final report = await createContainer().read(
         goalsMonthlyReportProvider(
@@ -269,12 +264,10 @@ void main() {
     });
 
     test('isCurrentMonth is false for a past month', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => const Success([]));
-      when(
-        () => repository.getContributions(householdId: 1),
-      ).thenAnswer((_) async => const Success([]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => const Success([]));
+      when(() => repository.getContributions(householdId: 1))
+          .thenAnswer((_) async => const Success([]));
 
       final previous = DateTime(currentYear, currentMonth - 1);
       final report =
@@ -293,12 +286,10 @@ void main() {
     });
 
     test('merges pending contributions of existing projects', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
-      when(
-        () => repository.getContributions(householdId: 1),
-      ).thenAnswer((_) async => const Success([]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+      when(() => repository.getContributions(householdId: 1))
+          .thenAnswer((_) async => const Success([]));
 
       final report =
           await createContainer(
@@ -333,9 +324,8 @@ void main() {
     test(
       'a pending already synced (same clientId) is not summed twice',
       () async {
-        when(
-          () => repository.getProjects(householdId: 1),
-        ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+        when(() => repository.getProjects(householdId: 1))
+            .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
         when(() => repository.getContributions(householdId: 1)).thenAnswer(
           (_) async => Success([
             makeContribution(amount: 300, date: thisMonth(3), clientId: 'c1'),
@@ -385,9 +375,8 @@ void main() {
     });
 
     test('a contributions failure becomes an AsyncError', () async {
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([_project(targetAmount: 1000)]));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => const Error(ProjectFailure('contributions down')),
       );
@@ -408,14 +397,13 @@ void main() {
       'without household returns an empty report, no repo queries',
       () async {
         final report =
-            await createContainer(
-              authSession: FakeNoHouseholdAuthSession.new,
-            ).read(
-              goalsMonthlyReportProvider(
-                year: currentYear,
-                month: currentMonth,
-              ).future,
-            );
+            await createContainer(authSession: FakeNoHouseholdAuthSession.new)
+                .read(
+                  goalsMonthlyReportProvider(
+                    year: currentYear,
+                    month: currentMonth,
+                  ).future,
+                );
 
         expect(report.rows, isEmpty);
         expect(report.totalThisMonth, 0);

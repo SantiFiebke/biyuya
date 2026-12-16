@@ -416,10 +416,7 @@ class _ColorSection extends StatelessWidget {
 }
 
 class _IconSection extends StatelessWidget {
-  const new({
-    required this.selectedIcon,
-    required this.onIconSelected,
-  });
+  const new({required this.selectedIcon, required this.onIconSelected});
 
   final IconData? selectedIcon;
   final ValueChanged<IconData?> onIconSelected;

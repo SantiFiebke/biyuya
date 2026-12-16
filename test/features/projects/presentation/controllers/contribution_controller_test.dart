@@ -26,8 +26,7 @@ class FakeNullAuthSessionController extends AuthSessionController {
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  new([List<ProjectContribution> initial = const []])
-    : _items = [...initial];
+  new([List<ProjectContribution> initial = const []]) : _items = [...initial];
 
   final List<ProjectContribution> _items;
 
@@ -164,9 +163,8 @@ void main() {
         incomeId: any(named: 'incomeId'),
       ),
     ).thenAnswer((_) async => Success(makeContribution(amount: 200)));
-    when(
-      () => mockRepo.deleteContribution(id: any(named: 'id')),
-    ).thenAnswer((_) async => const Success(null));
+    when(() => mockRepo.deleteContribution(id: any(named: 'id')))
+        .thenAnswer((_) async => const Success(null));
 
     container = ProviderContainer(
       overrides: [
@@ -218,9 +216,8 @@ void main() {
 
   group('ContributionController build', () {
     test('auto-loads the remote contributions of the project', () async {
-      when(
-        () => mockRepo.getContributions(householdId: 1, projectId: 1),
-      ).thenAnswer((_) async => Success([makeContribution(id: 3)]));
+      when(() => mockRepo.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer((_) async => Success([makeContribution(id: 3)]));
 
       await startController();
 
@@ -230,9 +227,8 @@ void main() {
       expect(state.hasError, isFalse);
       expect(state.value, hasLength(1));
       expect(state.value!.single.id, 3);
-      verify(
-        () => mockRepo.getContributions(householdId: 1, projectId: 1),
-      ).called(1);
+      verify(() => mockRepo.getContributions(householdId: 1, projectId: 1))
+          .called(1);
     });
 
     test('merges the outbox of this project sorted by date desc', () async {
@@ -441,9 +437,8 @@ void main() {
             clientId: any(named: 'clientId'),
           ),
         ).thenAnswer((_) async => Success(server));
-        when(
-          () => mockRepo.getContributions(householdId: 1, projectId: 1),
-        ).thenAnswer((_) async => Success([server]));
+        when(() => mockRepo.getContributions(householdId: 1, projectId: 1))
+            .thenAnswer((_) async => Success([server]));
 
         final result = await notifier.createContribution(
           amount: 250,
@@ -600,9 +595,8 @@ void main() {
     );
 
     test('remote failure returns false and sets AsyncError', () async {
-      when(
-        () => mockRepo.deleteContribution(id: any(named: 'id')),
-      ).thenAnswer((_) async => const Error(ProjectFailure('nope')));
+      when(() => mockRepo.deleteContribution(id: any(named: 'id')))
+          .thenAnswer((_) async => const Error(ProjectFailure('nope')));
 
       final notifier = await startController();
       notifier.state = AsyncData([makeContribution()]);
@@ -691,9 +685,8 @@ void main() {
           clientId: any(named: 'clientId'),
         ),
       ).thenAnswer((_) async => Success(server));
-      when(
-        () => mockRepo.getContributions(householdId: 1, projectId: 1),
-      ).thenAnswer((_) async => Success([server]));
+      when(() => mockRepo.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer((_) async => Success([server]));
 
       await notifier.retrySync();
       await settle();
@@ -779,9 +772,8 @@ void main() {
             clientId: any(named: 'clientId'),
           ),
         ).thenAnswer((_) async => Success(server));
-        when(
-          () => mockRepo.getContributions(householdId: 1, projectId: 1),
-        ).thenAnswer((_) async => Success([server]));
+        when(() => mockRepo.getContributions(householdId: 1, projectId: 1))
+            .thenAnswer((_) async => Success([server]));
 
         await startController();
         await settle();

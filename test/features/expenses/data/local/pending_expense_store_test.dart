@@ -56,6 +56,26 @@ void main() {
       expect(loaded.map((e) => e.clientId), ['client-1', 'client-2']);
     });
 
+    test('add deduplicates by clientId', () async {
+      await store.add(pendingExpense(clientId: 'dup', amount: 100));
+      await store.add(pendingExpense(clientId: 'dup', amount: 200));
+
+      final loaded = await store.load();
+      expect(loaded, hasLength(1));
+      expect(loaded.single.clientId, 'dup');
+      expect(loaded.single.amount, 200);
+    });
+
+    test('concurrent adds do not lose entries', () async {
+      await Future.wait([
+        store.add(pendingExpense(clientId: 'concurrent-1')),
+        store.add(pendingExpense(clientId: 'concurrent-2')),
+      ]);
+
+      final loaded = await store.load();
+      expect(loaded.map((e) => e.clientId), ['concurrent-1', 'concurrent-2']);
+    });
+
     test('remove deletes only the matching clientId', () async {
       await store.add(pendingExpense(clientId: 'client-1'));
       await store.add(pendingExpense(clientId: 'client-2'));

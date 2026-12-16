@@ -303,61 +303,58 @@ void main() {
       },
     );
 
-    test(
-      'refresh during in-flight load retains value and still applies',
-      () async {
-        // Regression (TEST-006b): a concurrent/duplicate load must NOT leave
-        // state stuck in AsyncLoading. copyWithPrevious retains the previous
-        // value during the reload, so refresh() is no longer a no-op — it starts
-        // a new fetch and the pending response still applies.
-        final completer = Completer<Result<MonthlyReport, ReportFailure>>();
-        when(
-          () => mockRepo.getMonthlyReport(
-            householdId: 1,
-            year: any(named: 'year'),
-            month: any(named: 'month'),
-            categories: any(named: 'categories'),
-          ),
-        ).thenAnswer((invocation) {
-          reportCalls.add(
-            '${invocation.namedArguments[#year]}-'
-            '${invocation.namedArguments[#month]}',
-          );
-          return completer.future;
-        });
-
-        // autoDispose: keep the controller alive while the fetch is pending.
-        container.listen(reportControllerProvider, (_, _) {});
-        await waitForLoad();
-
-        // First load reached AsyncLoading but retained the seeded value.
-        final loading = container.read(reportControllerProvider);
-        expect(loading.isLoading, isTrue);
-        expect(loading.value, isNotNull);
-        expect(loading.value!.report, isNull);
-        expect(reportCalls, hasLength(1));
-
-        // Duplicate load while the fetch is pending: value retained → not a
-        // no-op, a second repository call starts.
-        unawaited(container.read(reportControllerProvider.notifier).refresh());
-        await waitForLoad();
-        expect(reportCalls, hasLength(2));
-
-        completer.complete(
-          Success(makeReport(year: currentYear, month: currentMonth)),
+    test('refresh during in-flight load retains value and still applies', () async {
+      // Regression (TEST-006b): a concurrent/duplicate load must NOT leave
+      // state stuck in AsyncLoading. copyWithPrevious retains the previous
+      // value during the reload, so refresh() is no longer a no-op — it starts
+      // a new fetch and the pending response still applies.
+      final completer = Completer<Result<MonthlyReport, ReportFailure>>();
+      when(
+        () => mockRepo.getMonthlyReport(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer((invocation) {
+        reportCalls.add(
+          '${invocation.namedArguments[#year]}-'
+          '${invocation.namedArguments[#month]}',
         );
-        await waitForLoad();
+        return completer.future;
+      });
 
-        // The pending fetch still applies: AsyncData, not stuck AsyncLoading.
-        final state = container.read(reportControllerProvider);
-        expect(state, isA<AsyncData<ReportState>>());
-        expect(state.isLoading, isFalse);
-        expect(state.value!.report, isNotNull);
-        expect(state.value!.report!.total, 1000);
-        expect(state.value!.year, currentYear);
-        expect(state.value!.month, currentMonth);
-      },
-    );
+      // autoDispose: keep the controller alive while the fetch is pending.
+      container.listen(reportControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      // First load reached AsyncLoading but retained the seeded value.
+      final loading = container.read(reportControllerProvider);
+      expect(loading.isLoading, isTrue);
+      expect(loading.value, isNotNull);
+      expect(loading.value!.report, isNull);
+      expect(reportCalls, hasLength(1));
+
+      // Duplicate load while the fetch is pending: value retained → not a
+      // no-op, a second repository call starts.
+      unawaited(container.read(reportControllerProvider.notifier).refresh());
+      await waitForLoad();
+      expect(reportCalls, hasLength(2));
+
+      completer.complete(
+        Success(makeReport(year: currentYear, month: currentMonth)),
+      );
+      await waitForLoad();
+
+      // The pending fetch still applies: AsyncData, not stuck AsyncLoading.
+      final state = container.read(reportControllerProvider);
+      expect(state, isA<AsyncData<ReportState>>());
+      expect(state.isLoading, isFalse);
+      expect(state.value!.report, isNotNull);
+      expect(state.value!.report!.total, 1000);
+      expect(state.value!.year, currentYear);
+      expect(state.value!.month, currentMonth);
+    });
   });
 
   group('ReportController budgetAmount propagation', () {
@@ -398,9 +395,8 @@ void main() {
     });
 
     test('breakdown carries category budgetAmount', () async {
-      when(
-        () => mockCategoryRepo.getCategories(householdId: 1),
-      ).thenAnswer((_) async => Success([makeCategory(budgetAmount: 300)]));
+      when(() => mockCategoryRepo.getCategories(householdId: 1))
+          .thenAnswer((_) async => Success([makeCategory(budgetAmount: 300)]));
 
       budgetContainer.listen(reportControllerProvider, (_, _) {});
       await waitForLoad();
@@ -412,9 +408,8 @@ void main() {
     });
 
     test('breakdown budgetAmount is null when category has none', () async {
-      when(
-        () => mockCategoryRepo.getCategories(householdId: 1),
-      ).thenAnswer((_) async => Success([makeCategory()]));
+      when(() => mockCategoryRepo.getCategories(householdId: 1))
+          .thenAnswer((_) async => Success([makeCategory()]));
 
       budgetContainer.listen(reportControllerProvider, (_, _) {});
       await waitForLoad();

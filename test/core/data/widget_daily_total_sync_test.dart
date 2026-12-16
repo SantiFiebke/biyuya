@@ -145,9 +145,9 @@ void main() {
       ]);
 
       final prefs = await SharedPreferences.getInstance();
-      final decoded =
-          jsonDecode(prefs.getString('widget_featured_categories')!)
-              as List<dynamic>;
+      final decoded = jsonDecode(
+        prefs.getString('widget_featured_categories')!,
+      ) as List<dynamic>;
       expect(decoded, [
         {'id': 1, 'name': 'NoColor', 'color': '#607D8B', 'icon': 0},
       ]);
@@ -159,9 +159,9 @@ void main() {
       ]);
 
       final prefs = await SharedPreferences.getInstance();
-      final decoded =
-          jsonDecode(prefs.getString('widget_featured_categories')!)
-              as List<dynamic>;
+      final decoded = jsonDecode(
+        prefs.getString('widget_featured_categories')!,
+      ) as List<dynamic>;
       expect(decoded, [
         {'id': 1, 'name': 'Food', 'color': '#607D8B', 'icon': 58732},
       ]);
@@ -174,9 +174,9 @@ void main() {
       ]);
 
       final prefs = await SharedPreferences.getInstance();
-      final decoded =
-          jsonDecode(prefs.getString('widget_featured_categories')!)
-              as List<dynamic>;
+      final decoded = jsonDecode(
+        prefs.getString('widget_featured_categories')!,
+      ) as List<dynamic>;
       expect((decoded[0] as Map<String, dynamic>)['icon'], 0);
     });
 
@@ -186,9 +186,9 @@ void main() {
       ]);
 
       final prefs = await SharedPreferences.getInstance();
-      final decoded =
-          jsonDecode(prefs.getString('widget_featured_categories')!)
-              as List<dynamic>;
+      final decoded = jsonDecode(
+        prefs.getString('widget_featured_categories')!,
+      ) as List<dynamic>;
       expect((decoded[0] as Map<String, dynamic>)['icon'], 0);
     });
 

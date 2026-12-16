@@ -320,15 +320,13 @@ void main() {
   group('HomeView small-screen layout regression', () {
     final worstCase = makeExpense(
       amount: 1234567.89,
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       syncStatus: ExpenseSyncStatus.pending,
     );
     final duplicate = makeExpense(
       id: 2,
       amount: 1234567.89,
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       syncStatus: ExpenseSyncStatus.pending,
     );
     final category = makeCategory(name: 'Supermercado y almacén');
@@ -364,16 +362,14 @@ void main() {
     final date = DateTime(2025, 7, 10);
     final longExpense = makeExpense(
       amount: 1234567.89,
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       date: date,
       syncStatus: ExpenseSyncStatus.pending,
     );
     final duplicate = makeExpense(
       id: 2,
       amount: 1234567.89,
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       date: date,
       syncStatus: ExpenseSyncStatus.pending,
     );

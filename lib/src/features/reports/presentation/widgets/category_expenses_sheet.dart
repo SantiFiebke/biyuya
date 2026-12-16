@@ -66,10 +66,7 @@ class CategoryExpensesSheet extends ConsumerWidget {
 }
 
 class _CategoryExpensesSheetContent extends StatelessWidget {
-  const new({
-    required this.breakdown,
-    required this.filteredExpenses,
-  });
+  const new({required this.breakdown, required this.filteredExpenses});
 
   final CategoryBreakdown breakdown;
   final List<Expense> filteredExpenses;
@@ -90,9 +87,8 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+              color: Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -108,9 +104,8 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
                 ),
                 Text(
                   _currencyFormat.format(total),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),

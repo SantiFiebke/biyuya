@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/network/network_timeout.dart';
 import 'package:biyuya/src/features/expenses/data/local/expense_month_cache.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
@@ -7,10 +9,32 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
-  const new(this._client, this._monthCache);
+  new(this._client, this._monthCache);
 
   final supabase.SupabaseClient _client;
   final ExpenseMonthCache _monthCache;
+
+  /// Short TTL: enough to collapse Home -> reports/sheets repeats without
+  /// holding month data in memory indefinitely.
+  static const _memoryTtl = Duration(seconds: 30);
+
+  final Map<
+    ({int householdId, int year, int month}),
+    ({List<Expense> expenses, DateTime expiresAt})
+  >
+  _memory = {};
+
+  /// Also keyed by epoch: a fetch started before a mutation is never shared
+  /// with a call made after it, and its cleanup cannot evict the newer future.
+  final Map<
+    ({int epoch, int householdId, int year, int month}),
+    Future<Result<List<Expense>, ExpenseFailure>>
+  >
+  _inFlight = {};
+
+  /// Bumped by every successful mutation; a fetch that started earlier must
+  /// not re-populate the in-memory cache with pre-mutation data.
+  int _epoch = 0;
 
   @override
   Future<Result<List<Expense>, ExpenseFailure>> getExpenses({
@@ -36,7 +60,32 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
     required int householdId,
     required int year,
     required int month,
-  }) async {
+  }) {
+    final key = (householdId: householdId, year: year, month: month);
+    final entry = _memory[key];
+    if (entry != null && entry.expiresAt.isAfter(DateTime.now())) {
+      return Future.syncValue(Success(entry.expenses));
+    }
+    _memory.remove(key);
+    final epoch = _epoch;
+    final flightKey = (
+      epoch: epoch,
+      householdId: householdId,
+      year: year,
+      month: month,
+    );
+    // Dedupe concurrent fetches: identical calls share one query. Block body:
+    // an arrow callback would return the removed Future and never complete.
+    return _inFlight[flightKey] ??= _fetchMonth(key, epoch).whenComplete(() {
+      unawaited(_inFlight.remove(flightKey));
+    });
+  }
+
+  Future<Result<List<Expense>, ExpenseFailure>> _fetchMonth(
+    ({int householdId, int year, int month}) key,
+    int epoch,
+  ) async {
+    final (:householdId, :year, :month) = key;
     try {
       final startDate = DateTime(year, month);
       final endDate = DateTime(year, month + 1, 0, 23, 59, 59);
@@ -51,17 +100,25 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
           .timeout(kNetworkTimeout);
 
       final expenses = data.map(ExpenseModel.fromJson).toList();
-      // shortcut: single-key month cache only persists the current calendar
-      // month so a previous-month report fetch cannot overwrite it; switch to
-      // per-month keys if offline history for other months is needed.
-      final now = DateTime.now();
-      if (year == now.year && month == now.month) {
-        await _monthCache.save(
-          expenses,
-          householdId: householdId,
-          year: year,
-          month: month,
+      // A mutation landed while this fetch was in flight: hand the result to
+      // the (pre-mutation) caller but never cache it, memory or prefs.
+      if (epoch == _epoch) {
+        _memory[key] = (
+          expenses: expenses,
+          expiresAt: DateTime.now().add(_memoryTtl),
         );
+        // shortcut: single-key month cache only persists the current calendar
+        // month so a previous-month report fetch cannot overwrite it; switch to
+        // per-month keys if offline history for other months is needed.
+        final now = DateTime.now();
+        if (year == now.year && month == now.month) {
+          await _monthCache.save(
+            expenses,
+            householdId: householdId,
+            year: year,
+            month: month,
+          );
+        }
       }
       return Success(expenses);
     } on Exception catch (e) {
@@ -75,6 +132,13 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
       }
       return Error(ExpenseFailure('Error al obtener gastos del mes: $e'));
     }
+  }
+
+  /// Drops month lists after a write. The epoch stops an in-flight fetch that
+  /// started before the write from caching the pre-mutation result.
+  void _invalidateMemory() {
+    _epoch++;
+    _memory.clear();
   }
 
   @override
@@ -144,7 +208,9 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
-      return Success(ExpenseModel.fromJson(data));
+      final expense = ExpenseModel.fromJson(data);
+      _invalidateMemory();
+      return Success(expense);
     } on Exception catch (e) {
       return Error(ExpenseFailure('Error al crear gasto: $e'));
     }
@@ -173,7 +239,9 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
-      return Success(ExpenseModel.fromJson(data));
+      final expense = ExpenseModel.fromJson(data);
+      _invalidateMemory();
+      return Success(expense);
     } on Exception catch (e) {
       return Error(ExpenseFailure('Error al actualizar gasto: $e'));
     }
@@ -187,6 +255,7 @@ class ExpenseRepositoryImpl implements ExpenseRepositoryBase {
           .delete()
           .eq('id', id)
           .timeout(kNetworkTimeout);
+      _invalidateMemory();
       return const Success(null);
     } on Exception catch (e) {
       return Error(ExpenseFailure('Error al eliminar gasto: $e'));

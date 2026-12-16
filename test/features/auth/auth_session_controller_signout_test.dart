@@ -1,11 +1,14 @@
 // Regression: cross-account data leak through `AuthSessionController`.
 //
 // `signOut()` and `deleteAccount()` both run `_resetSessionState()`, which
-// must (1) invalidate the 7 session-scoped providers, (2) invalidate
+// must (1) invalidate the session-scoped providers (incl. household-scoped
+//     project data), (2) invalidate
 // `pendingDeepLinkProvider`, (3) reset the theme to light + drop the
-// `theme_mode` SharedPreferences key, and (4) clear the pending-expense
-// outbox + the `cached_categories` CategoryCache. Every part has a dedicated
-// assertion here; removing any single reset call makes this test fail.
+// `theme_mode` SharedPreferences key, and (4) clear the pending-expense/income/
+// contribution outboxes + the `cached_categories` CategoryCache + the
+// `cached_household`/`cached_household_members` HouseholdCache. Every part has
+// a dedicated assertion here; removing any single reset call makes this test
+// fail.
 //
 // The auth-stream-null path (`_scheduleResetSessionState`, token expiry /
 // remote sign-out) must run the SAME reset — covered by the group
@@ -25,15 +28,19 @@
 //   are the ones that prove the invalidate ran.
 // - `householdNameProvider.build()` queries Supabase directly (no repository
 //   seam), so its value is null in tests no matter what we seed. Its
-//   invalidation is asserted via the rebuild counter only.
+//   invalidation is asserted via the rebuild counter only, and the HouseholdCache
+//   group stubs the Postgrest chain when it needs a successful fetch.
 // - Settings seed uses `debtSettlementEnabled: true` so the post-invalidate
 //   default state differs and the listener is guaranteed to fire.
 import 'dart:async';
 
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/network/connectivity_provider.dart';
+import 'package:biyuya/src/core/network/network_timeout.dart';
 import 'package:biyuya/src/core/network/supabase_client_provider.dart';
 import 'package:biyuya/src/core/provider/theme_provider.dart';
+import 'package:biyuya/src/features/auth/data/local/household_cache.dart';
+import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/provider/auth_repository_provider.dart';
@@ -52,6 +59,16 @@ import 'package:biyuya/src/features/expenses/domain/repositories/expense_reposit
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_list_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
+import 'package:biyuya/src/features/projects/data/local/pending_contribution_store.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project.dart';
+import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
+import 'package:biyuya/src/features/projects/domain/repositories/project_repository_base.dart';
+import 'package:biyuya/src/features/projects/provider/goals_monthly_report_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_by_id_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_contributions_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_repository_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_sync_providers.dart';
+import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:biyuya/src/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
@@ -84,7 +101,20 @@ class MockReportRepository extends Mock implements ReportRepositoryImpl;
 
 class MockSettingsRepository extends Mock implements SettingsRepositoryBase;
 
+class MockProjectRepository extends Mock implements ProjectRepositoryBase;
+
+class MockPendingContributionStore extends Mock
+    implements PendingContributionStore;
+
 class MockSupabaseClient extends Mock implements SupabaseClient;
+
+class MockSupabaseQueryBuilder extends Mock implements SupabaseQueryBuilder;
+
+class MockSupabaseFilterBuilder extends Mock
+    implements PostgrestFilterBuilder<PostgrestList>;
+
+class MockSupabaseTransformBuilder extends Mock
+    implements PostgrestTransformBuilder<Map<String, dynamic>>;
 
 // ---------------------------------------------------------------------------
 // Seed data (account-1)
@@ -143,6 +173,14 @@ const seededReport = MonthlyReport(
 // settings listener is guaranteed to fire.
 const seededSettings = UserSettings(debtSettlementEnabled: true);
 
+final seededProject = Project(
+  id: 1,
+  householdId: 1,
+  name: 'Vacaciones',
+  status: ProjectStatus.active,
+  createdAt: DateTime(2025),
+);
+
 const resetTargetKeys = [
   'categoryController',
   'expenseController',
@@ -175,6 +213,8 @@ void main() {
   late StreamController<UserProfile?> authStateController;
   late StreamController<UserProfile?> profileController;
   late Map<String, int> rebuilds;
+  late MockProjectRepository projectRepo;
+  late MockSupabaseClient supabaseClient;
 
   setUp(() async {
     // ThemeMode.values = [system, light, dark] → index 2 = dark, so the
@@ -197,30 +237,30 @@ void main() {
       year: 2025,
       month: 7,
     );
+    // HouseholdCache (name + members) must be wiped by the reset too.
+    await const HouseholdCache().saveHousehold(
+      1,
+      const HouseholdData(name: 'Casa', inviteCode: 'ABC'),
+    );
+    await const HouseholdCache().saveMembers(1, [householdMember]);
 
     authStateController = StreamController<UserProfile?>();
     profileController = StreamController<UserProfile?>();
 
     authRepo = MockAuthRepository();
-    when(
-      () => authRepo.onAuthStateChanged,
-    ).thenAnswer((_) => authStateController.stream);
-    when(
-      () => authRepo.onProfileChanged(userId: any(named: 'userId')),
-    ).thenAnswer((_) => profileController.stream);
+    when(() => authRepo.onAuthStateChanged)
+        .thenAnswer((_) => authStateController.stream);
+    when(() => authRepo.onProfileChanged(userId: any(named: 'userId')))
+        .thenAnswer((_) => profileController.stream);
     when(() => authRepo.signOut()).thenAnswer((_) async => const Success(null));
-    when(
-      () => authRepo.deleteAccount(),
-    ).thenAnswer((_) async => const Success(null));
-    when(
-      () => authRepo.leaveHousehold(),
-    ).thenAnswer((_) async => const Success(null));
-    when(
-      () => authRepo.deleteHousehold(),
-    ).thenAnswer((_) async => const Success(null));
-    when(
-      () => authRepo.getHouseholdMembers(householdId: 1),
-    ).thenAnswer((_) async => const Success([householdMember]));
+    when(() => authRepo.deleteAccount())
+        .thenAnswer((_) async => const Success(null));
+    when(() => authRepo.leaveHousehold())
+        .thenAnswer((_) async => const Success(null));
+    when(() => authRepo.deleteHousehold())
+        .thenAnswer((_) async => const Success(null));
+    when(() => authRepo.getHouseholdMembers(householdId: 1))
+        .thenAnswer((_) async => const Success([householdMember]));
 
     final expenseRepo = MockExpenseRepository();
     // First load feeds expectSeededAccount1Data; any reload AFTER the reset
@@ -249,9 +289,8 @@ void main() {
     ).thenAnswer((_) async => Success([seededExpense]));
 
     final categoryRepo = MockCategoryRepository();
-    when(
-      () => categoryRepo.getCategories(householdId: 1),
-    ).thenAnswer((_) async => Success([seededCategory]));
+    when(() => categoryRepo.getCategories(householdId: 1))
+        .thenAnswer((_) async => Success([seededCategory]));
 
     final reportRepo = MockReportRepository();
     when(
@@ -264,9 +303,27 @@ void main() {
     ).thenAnswer((_) async => const Success(seededReport));
 
     final settingsRepo = MockSettingsRepository();
-    when(
-      settingsRepo.getSettings,
-    ).thenAnswer((_) async => const Success(seededSettings));
+    when(settingsRepo.getSettings)
+        .thenAnswer((_) async => const Success(seededSettings));
+
+    supabaseClient = MockSupabaseClient();
+
+    projectRepo = MockProjectRepository();
+    when(() => projectRepo.getProjects(householdId: 1))
+        .thenAnswer((_) async => Success([seededProject]));
+    when(() => projectRepo.getContributions(householdId: 1))
+        .thenAnswer((_) async => const Success(<ProjectContribution>[]));
+    when(() => projectRepo.getContributions(householdId: 1, projectId: 1))
+        .thenAnswer((_) async => const Success(<ProjectContribution>[]));
+    when(() => projectRepo.getProjectById(id: 1))
+        .thenAnswer((_) async => Success(seededProject));
+
+    // Household-scoped project data reads the outbox; a mock keeps prefs out
+    // of the project-provider assertions below.
+    final pendingContributions = MockPendingContributionStore();
+    when(pendingContributions.load)
+        .thenAnswer((_) async => const <ProjectContribution>[]);
+    when(pendingContributions.clear).thenAnswer((_) async {});
 
     container = ProviderContainer(
       overrides: [
@@ -275,9 +332,15 @@ void main() {
         categoryRepositoryProvider.overrideWithValue(categoryRepo),
         reportRepositoryProvider.overrideWithValue(reportRepo),
         settingsRepositoryProvider.overrideWithValue(settingsRepo),
+        projectRepositoryProvider.overrideWithValue(projectRepo),
+        pendingContributionStoreProvider.overrideWithValue(
+          pendingContributions,
+        ),
         // householdNameProvider.build() hits Supabase directly; the mock
-        // throws MissingStubError inside its `on Object` catch → null.
-        supabaseClientProvider.overrideWithValue(MockSupabaseClient()),
+        // throws MissingStubError inside its `on Object` catch → the seeded
+        // cache is served without a remote read. The HouseholdCache regression
+        // below stubs the chain to make the late refresh succeed.
+        supabaseClientProvider.overrideWithValue(supabaseClient),
         // Offline: keeps expenseController from flushing the outbox on boot,
         // which would clear the pending key before the test seeds its asserts.
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
@@ -386,6 +449,16 @@ void main() {
       reason: 'seeded ExpenseMonthCache entry missing',
     );
     expect(
+      prefs.getString('cached_household'),
+      isNotNull,
+      reason: 'seeded HouseholdCache household entry missing',
+    );
+    expect(
+      prefs.getString('cached_household_members'),
+      isNotNull,
+      reason: 'seeded HouseholdCache members entry missing',
+    );
+    expect(
       container.read(pendingDeepLinkProvider),
       '/expenses/new',
       reason: 'seeded pending deep link missing',
@@ -404,7 +477,15 @@ void main() {
     );
   }
 
-  Future<void> expectSessionCachesCleared(String action) async {
+  Future<void> expectSessionCachesCleared(
+    String action, {
+    // Cold start runs its reset on a SECOND container while setUp's container
+    // still holds a live householdMembersProvider; that instance writes the
+    // same household's members back (two containers share SharedPreferences).
+    // The members key is asserted for the single-container paths and in the
+    // dedicated HouseholdCache regression group.
+    bool verifyMembers = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     expect(
       prefs.getString('cached_settings'),
@@ -420,6 +501,25 @@ void main() {
           'ExpenseMonthCache not cleared by $action — stale expenses '
           'would leak into the next account.',
     );
+    expect(
+      prefs.getString('cached_household'),
+      isNull,
+      reason:
+          'HouseholdCache household not cleared by $action — stale household '
+          'name would leak into the next session.',
+    );
+    // The live listener on householdMembersProvider rebuilds after every reset
+    // and its refresh returns the same members; the discarded-household gate
+    // must keep the write out of the cache.
+    if (verifyMembers) {
+      expect(
+        prefs.getString('cached_household_members'),
+        isNull,
+        reason:
+            'HouseholdCache members cleared then re-saved by $action — stale '
+            'members would leak into the next session.',
+      );
+    }
   }
 
   Future<void> expectFullSessionReset(
@@ -557,9 +657,8 @@ void main() {
 
       final repo = MockAuthRepository();
       when(() => repo.onAuthStateChanged).thenAnswer((_) => auth.stream);
-      when(
-        () => repo.onProfileChanged(userId: any(named: 'userId')),
-      ).thenAnswer((_) => const Stream<UserProfile?>.empty());
+      when(() => repo.onProfileChanged(userId: any(named: 'userId')))
+          .thenAnswer((_) => const Stream<UserProfile?>.empty());
       when(repo.signOut).thenAnswer((_) async => const Success(null));
 
       // No expenseController read: nothing re-syncs the widget keys after the
@@ -595,6 +694,92 @@ void main() {
         reason: 'theme_mode prefs key not removed by signOut',
       );
     });
+  });
+
+  group('reset keeps the HouseholdCache wiped after the late SWR refresh', () {
+    /// Regression for the race this suite originally caught.
+    ///
+    /// `_resetSessionState` marks the household discarded, invalidates the
+    /// household providers and only then clears the cache. A listener-kept
+    /// provider rebuilds, refetches (both fetches are stubbed to succeed) while
+    /// the session still reports household '1' — this suite never emits null —
+    /// and its SWR write would land AFTER `HouseholdCache.clear()`,
+    /// re-populating `cached_household` / `cached_household_members`. The
+    /// discarded-household gate must drop both writes.
+    ///
+    /// Asserted on the setUp container because its providers are the live ones;
+    /// a second container would keep writing to the same SharedPreferences.
+    void stubLateSuccessfulFetches() {
+      final queryBuilder = MockSupabaseQueryBuilder();
+      final filterBuilder = MockSupabaseFilterBuilder();
+      final transformBuilder = MockSupabaseTransformBuilder();
+      when(() => supabaseClient.from('households'))
+          .thenAnswer((_) => queryBuilder);
+      when(() => queryBuilder.select(any())).thenAnswer((_) => filterBuilder);
+      when(() => filterBuilder.eq('id', 1)).thenAnswer((_) => filterBuilder);
+      when(filterBuilder.single).thenAnswer((_) => transformBuilder);
+      when(() => transformBuilder.timeout(kNetworkTimeout))
+          .thenAnswer((_) async => {'name': 'Casa', 'invite_code': 'ABC'});
+    }
+
+    Future<void> expectLateRefreshKeptTheCacheWiped(String action) async {
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('cached_household'),
+        isNull,
+        reason:
+            'cached_household re-saved by $action — the late household refresh '
+            'wrote after the clear.',
+      );
+      expect(
+        prefs.getString('cached_household_members'),
+        isNull,
+        reason:
+            'cached_household_members re-saved by $action — the late members '
+            'refresh wrote after the clear.',
+      );
+    }
+
+    test('signOut: a successful late refresh does not re-save', () async {
+      stubLateSuccessfulFetches();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cached_household'), isNotNull);
+      expect(prefs.getString('cached_household_members'), isNotNull);
+
+      // Non-vacuous: the reset must rebuild the provider, otherwise nothing
+      // could have written to the cache in the first place.
+      var membersRebuilds = 0;
+      container.listen(householdMembersProvider, (_, _) => membersRebuilds++);
+
+      await container.read(authSessionControllerProvider.notifier).signOut();
+      // The reset is awaited; now let the invalidated providers' cache read +
+      // remote fetch land (twice, in case the first round schedules a rebuild).
+      await pumpEventQueue();
+      await pumpEventQueue();
+
+      expect(membersRebuilds, greaterThan(0));
+      await expectLateRefreshKeptTheCacheWiped('signOut');
+    });
+
+    test(
+      'leaveHousehold: a successful late refresh does not re-save',
+      () async {
+        stubLateSuccessfulFetches();
+
+        var membersRebuilds = 0;
+        container.listen(householdMembersProvider, (_, _) => membersRebuilds++);
+
+        final result = await container
+            .read(authSessionControllerProvider.notifier)
+            .leaveHousehold();
+        expect(result.isSuccess(), isTrue);
+        await pumpEventQueue();
+        await pumpEventQueue();
+
+        expect(membersRebuilds, greaterThan(0));
+        await expectLateRefreshKeptTheCacheWiped('leaveHousehold');
+      },
+    );
   });
 
   group('leaveHousehold / deleteHousehold clear local caches', () {
@@ -643,6 +828,105 @@ void main() {
         reason: 'pending outbox not cleared by deleteHousehold',
       );
     });
+
+    test('the gate protects the household id captured before a slow request', () async {
+      await expectSeededAccount1Data();
+
+      // The repository request stays in flight while the profile loses its
+      // household (server-side leave already applied, realtime event first).
+      final slowRequest = Completer<Result<void, AuthFailure>>();
+      when(() => authRepo.leaveHousehold())
+          .thenAnswer((_) => slowRequest.future);
+
+      final notifier = container.read(authSessionControllerProvider.notifier);
+      final pending = notifier.leaveHousehold();
+      await pumpEventQueue();
+
+      profileController.add(
+        const UserProfile(id: 'user-1', name: 'Test', lastName: 'User'),
+      );
+      await pumpEventQueue();
+      expect(
+        container.read(authSessionControllerProvider).value?.householdId,
+        isNull,
+        reason: 'session should already report no household',
+      );
+
+      slowRequest.complete(const Success(null));
+      expect((await pending).isSuccess(), isTrue);
+      await pumpEventQueue();
+
+      // The gate must protect household 1 — captured before the request — and
+      // not the null household the session reports when it resolves. Capturing
+      // after the await would leave the gate null and this assertion fails.
+      expect(notifier.isHouseholdDiscarded(1), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cached_household'), isNull);
+      expect(prefs.getString('cached_household_members'), isNull);
+    });
+  });
+
+  group('household-scoped project data is invalidated', () {
+    test('leaveHousehold re-runs every project provider', () async {
+      final now = DateTime.now();
+      final calls = <String, int>{};
+      void bump(String key) => calls[key] = (calls[key] ?? 0) + 1;
+
+      // Local counters: which repository query ran again proves the provider
+      // rebuilt, independent of AsyncValue equality (identical data would
+      // otherwise swallow the listener notification).
+      when(() => projectRepo.getProjects(householdId: 1)).thenAnswer((_) async {
+        bump('getProjects');
+        return Success([seededProject]);
+      });
+      when(() => projectRepo.getProjectById(id: 1)).thenAnswer((_) async {
+        bump('getProjectById');
+        return Success(seededProject);
+      });
+      when(() => projectRepo.getContributions(householdId: 1))
+          .thenAnswer((_) async {
+            bump('getContributions');
+            return const Success(<ProjectContribution>[]);
+          });
+      when(() => projectRepo.getContributions(householdId: 1, projectId: 1))
+          .thenAnswer((_) async {
+            bump('getContributionsForProject');
+            return const Success(<ProjectContribution>[]);
+          });
+
+      container
+        ..listen(projectsOverviewProvider, (_, _) {})
+        ..listen(projectByIdProvider(id: 1), (_, _) {})
+        ..listen(projectContributionsProvider(projectId: 1), (_, _) {})
+        ..listen(
+          goalsMonthlyReportProvider(year: now.year, month: now.month),
+          (_, _) {},
+        );
+      await pumpEventQueue();
+
+      final before = Map<String, int>.of(calls);
+      expect(before['getProjectById'], isNotNull);
+      expect(before['getContributionsForProject'], isNotNull);
+
+      final result = await container
+          .read(authSessionControllerProvider.notifier)
+          .leaveHousehold();
+      expect(result.isSuccess(), isTrue);
+      await pumpEventQueue();
+
+      for (final key in const [
+        'getProjects',
+        'getProjectById',
+        'getContributions',
+        'getContributionsForProject',
+      ]) {
+        expect(
+          calls[key],
+          greaterThan(before[key] ?? 0),
+          reason: '$key did not run again after leaveHousehold',
+        );
+      }
+    });
   });
 
   group('auth stream null (token expiry / remote sign-out)', () {
@@ -689,19 +973,16 @@ void main() {
       });
 
       final coldRepo = MockAuthRepository();
-      when(
-        () => coldRepo.onAuthStateChanged,
-      ).thenAnswer((_) => coldAuth.stream);
-      when(
-        () => coldRepo.onProfileChanged(userId: any(named: 'userId')),
-      ).thenAnswer((_) => coldProfile.stream);
+      when(() => coldRepo.onAuthStateChanged)
+          .thenAnswer((_) => coldAuth.stream);
+      when(() => coldRepo.onProfileChanged(userId: any(named: 'userId')))
+          .thenAnswer((_) => coldProfile.stream);
 
       // settingsController._load always hits the repository (no session
       // check); every other target early-returns on a null household.
       final coldSettingsRepo = MockSettingsRepository();
-      when(
-        coldSettingsRepo.getSettings,
-      ).thenAnswer((_) async => const Success(seededSettings));
+      when(coldSettingsRepo.getSettings)
+          .thenAnswer((_) async => const Success(seededSettings));
 
       final cold = ProviderContainer(
         overrides: [
@@ -837,7 +1118,7 @@ void main() {
         isNull,
         reason: 'CategoryCache not cleared on cold-start null',
       );
-      await expectSessionCachesCleared('cold-start null');
+      await expectSessionCachesCleared('cold-start null', verifyMembers: false);
     });
   });
 }

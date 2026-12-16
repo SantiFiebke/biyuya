@@ -44,10 +44,7 @@ List<Override> _overrides() => [
 
 /// Opens the category filter sheet; reports the selection via [onSelected].
 class _SheetHarness extends ConsumerWidget {
-  const new({
-    required this.selectedCategoryId,
-    required this.onSelected,
-  });
+  const new({required this.selectedCategoryId, required this.onSelected});
 
   final int? selectedCategoryId;
   final ValueChanged<int?> onSelected;

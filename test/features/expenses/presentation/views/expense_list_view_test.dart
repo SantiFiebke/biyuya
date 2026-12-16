@@ -1057,8 +1057,7 @@ void main() {
       id: 99,
       amount: 1234567.89,
       date: DateTime(2025, 7, 10),
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       householdId: 1,
       categoryId: 1,
       userUuid: 'user-1',
@@ -1123,8 +1122,7 @@ void main() {
       id: 99,
       amount: 1234567.89,
       date: DateTime(2025, 7, 10),
-      description:
-          'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
+      description: 'Compra muy larga en el supermercado con descripción extensa que debe truncarse',
       householdId: 1,
       categoryId: 1,
       userUuid: 'user-1',

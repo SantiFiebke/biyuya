@@ -2,12 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Avatar circular con fondo pastel para una categoría.
 class CategoryAvatar extends StatelessWidget {
-  const new({
-    required this.icon,
-    this.color,
-    this.size = 40,
-    super.key,
-  });
+  const new({required this.icon, this.color, this.size = 40, super.key});
 
   final IconData icon;
   final Color? color;

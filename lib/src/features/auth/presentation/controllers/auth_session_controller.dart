@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:biyuya/src/core/data/widget_daily_total_sync.dart';
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/provider/theme_provider.dart';
+import 'package:biyuya/src/features/auth/data/local/household_cache.dart';
 import 'package:biyuya/src/features/auth/data/local/profile_cache.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/auth/provider/auth_repository_provider.dart';
@@ -15,7 +16,11 @@ import 'package:biyuya/src/features/expenses/presentation/controllers/expense_co
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_list_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart';
+import 'package:biyuya/src/features/projects/provider/goals_monthly_report_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_by_id_provider.dart';
+import 'package:biyuya/src/features/projects/provider/project_contributions_provider.dart';
 import 'package:biyuya/src/features/projects/provider/project_sync_providers.dart';
+import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/weekly_report_controller.dart';
 import 'package:biyuya/src/features/settings/data/local/settings_cache.dart';
@@ -35,6 +40,23 @@ class AuthSessionController extends _$AuthSessionController {
   String? _lastUserId;
   bool _resetScheduled = false;
 
+  /// Household the last reset cleared locally while the session still reports
+  /// it (the profile event is in flight). Household providers rebuilding in
+  /// that window must not re-persist it to the cache.
+  int? _discardedHouseholdId;
+
+  /// `true` while [householdId] is the household a reset already discarded.
+  bool isHouseholdDiscarded(int householdId) =>
+      _discardedHouseholdId == householdId;
+
+  /// The session moved on (gone, another user, another household): what the
+  /// last reset discarded no longer needs the write gate.
+  void _clearDiscardGate(UserProfile? profile) {
+    if (profile?.householdIdValue != _discardedHouseholdId) {
+      _discardedHouseholdId = null;
+    }
+  }
+
   @override
   FutureOr<UserProfile?> build() {
     final authRepository = ref.watch(authRepositoryProvider);
@@ -46,6 +68,8 @@ class AuthSessionController extends _$AuthSessionController {
         final previousUserId = _lastUserId;
         _lastUserId = userProfile?.id;
         state = AsyncData(userProfile);
+
+        _clearDiscardGate(userProfile);
 
         if (!completer.isCompleted) {
           completer.complete(userProfile);
@@ -111,8 +135,14 @@ class AuthSessionController extends _$AuthSessionController {
   Future<Result<void, AuthFailure>> _clearHouseholdAfter(
     Future<Result<void, AuthFailure>> request,
   ) async {
+    // Capturado ANTES del request: si la sesión cambia mientras corre, el gate
+    // debe proteger el hogar que realmente se invalidó, no el actual.
+    final householdId = state.value?.householdIdValue;
     final result = await request;
     result.when((_) {
+      // Gate before invalidating: a rebuild triggered below must not re-save
+      // the household just left/deleted while the profile event is in flight.
+      _discardedHouseholdId = householdId;
       _invalidateHouseholdData();
       _fireAndForget('clear local household data', _clearLocalHouseholdData());
       _fireAndForget('clear widget total', WidgetDailyTotalSync.clearTotal());
@@ -142,10 +172,16 @@ class AuthSessionController extends _$AuthSessionController {
   }
 
   Future<void> _resetSessionState() async {
+    // Gate before invalidating: with a live listener the invalidated household
+    // providers rebuild while the session may still report the old household,
+    // and their refresh would re-save what the clear below wipes.
+    _discardedHouseholdId = state.value?.householdIdValue;
     _invalidateHouseholdData();
     ref.container.invalidate(pendingDeepLinkProvider);
     await ref.read(themeProvider.notifier).reset();
     unawaited(WidgetDailyTotalSync.clearTotal());
+    // Local data LAST: invalidating first lets the rebuilt controllers' refresh
+    // land before this clear, so the clear wins. Reordering breaks that.
     await _clearLocalHouseholdData();
   }
 
@@ -194,6 +230,7 @@ class AuthSessionController extends _$AuthSessionController {
       () => ref.read(pendingContributionStoreProvider).clear(),
     );
     await clear('category cache', () => const CategoryCache().clear());
+    await clear('household cache', () => const HouseholdCache().clear());
     await clear('profile cache', () => const ProfileCache().clear());
     await clear('settings cache', () => const SettingsCache().clear());
     await clear('expense month cache', () => const ExpenseMonthCache().clear());
@@ -208,6 +245,12 @@ class AuthSessionController extends _$AuthSessionController {
       ..invalidate(weeklyReportControllerProvider)
       ..invalidate(householdNameProvider)
       ..invalidate(householdMembersProvider)
+      // Household-scoped project data: same leak risk as expenses/reports.
+      // Families: invalidating the family drops every id/month instance.
+      ..invalidate(projectsOverviewProvider)
+      ..invalidate(projectByIdProvider)
+      ..invalidate(projectContributionsProvider)
+      ..invalidate(goalsMonthlyReportProvider)
       ..invalidate(settingsControllerProvider);
   }
 
@@ -227,6 +270,7 @@ class AuthSessionController extends _$AuthSessionController {
           (userProfile) {
             if (userProfile != null) {
               state = AsyncData(userProfile);
+              _clearDiscardGate(userProfile);
             }
           },
           onError: (Object error, StackTrace stackTrace) {

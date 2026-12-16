@@ -48,9 +48,8 @@ List<Override> _overrides(
       AsyncData<List<ProjectOverview>>(overviews),
     ),
     navigatorProvider.overrideWithValue(navigator),
-    contributionControllerProvider(
-      projectId: 1,
-    ).overrideWith(_FakeContributionController.new),
+    contributionControllerProvider(projectId: 1)
+        .overrideWith(_FakeContributionController.new),
     incomesByMonthProvider(
       year: now.year,
       month: now.month,

@@ -7,10 +7,7 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class SettingsRepositoryImpl implements SettingsRepositoryBase {
-  const new(
-    this._client, [
-    this._cache = const SettingsCache(),
-  ]);
+  const new(this._client, [this._cache = const SettingsCache()]);
 
   final supabase.SupabaseClient _client;
   final SettingsCache _cache;

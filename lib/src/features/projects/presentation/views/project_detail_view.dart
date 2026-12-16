@@ -118,10 +118,7 @@ class _ProjectNotFoundView extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ProjectDetailContent extends StatelessWidget {
-  const new({
-    required this.project,
-    required this.contributions,
-  });
+  const new({required this.project, required this.contributions});
 
   final Project project;
   final List<ProjectContribution> contributions;

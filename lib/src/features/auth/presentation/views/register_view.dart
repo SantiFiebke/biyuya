@@ -96,9 +96,8 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
                 children: [
                   Text(
                     'Crear Cuenta',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -169,11 +168,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
 
 /// TextFormField for first name.
 class NameField extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.isLoading,
-    super.key,
-  });
+  const new({required this.controller, required this.isLoading, super.key});
 
   final TextEditingController controller;
   final bool isLoading;
@@ -202,11 +197,7 @@ class NameField extends StatelessWidget {
 
 /// TextFormField for last name.
 class LastNameField extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.isLoading,
-    super.key,
-  });
+  const new({required this.controller, required this.isLoading, super.key});
 
   final TextEditingController controller;
   final bool isLoading;
@@ -235,11 +226,7 @@ class LastNameField extends StatelessWidget {
 
 /// TextFormField for email address.
 class EmailField extends StatelessWidget {
-  const new({
-    required this.controller,
-    required this.isLoading,
-    super.key,
-  });
+  const new({required this.controller, required this.isLoading, super.key});
 
   final TextEditingController controller;
   final bool isLoading;

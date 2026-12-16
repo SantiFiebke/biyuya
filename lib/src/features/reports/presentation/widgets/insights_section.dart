@@ -25,9 +25,8 @@ class InsightsSection extends StatelessWidget {
       children: [
         Text(
           'Insights del mes',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         ...insights.map(

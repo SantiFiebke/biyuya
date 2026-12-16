@@ -102,9 +102,8 @@ List<Override> _overrides({
 }) {
   final now = DateTime.now();
   return [
-    contributionControllerProvider(
-      projectId: projectId,
-    ).overrideWith(() => _controller),
+    contributionControllerProvider(projectId: projectId)
+        .overrideWith(() => _controller),
     projectsOverviewProvider.overrideWithValue(
       AsyncData<List<ProjectOverview>>(overviews),
     ),

@@ -39,13 +39,17 @@ class HomeView extends ConsumerWidget {
     final session = ref.watch(authSessionControllerProvider);
     final expenses = ref.watch(expenseControllerProvider);
     final household = ref.watch(householdNameProvider);
-    final settings = ref.watch(settingsControllerProvider).value;
+    final settings = ref.watch(
+      settingsControllerProvider.select((s) => s.value),
+    );
     final monthProjectionEnabled = settings?.monthProjectionEnabled ?? false;
 
     // First-steps checklist state (derived here, widget stays dumb).
     final hasExpenses = expenses.value?.isNotEmpty ?? false;
-    final hasMembers =
-        (ref.watch(householdMembersProvider).value?.length ?? 0) > 1;
+    final memberCount = ref.watch(
+      householdMembersProvider.select((s) => s.value?.length ?? 0),
+    );
+    final hasMembers = memberCount > 1;
     final featureEnabled =
         (settings?.debtSettlementEnabled ?? false) || monthProjectionEnabled;
     final dismissed = settings?.firstStepsDismissed ?? false;
@@ -142,7 +146,9 @@ class _HomeContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final derived = homeDerived;
-    final categories = ref.watch(categoryControllerProvider).value ?? [];
+    final categories = ref.watch(
+      categoryControllerProvider.select((s) => s.value ?? const <Category>[]),
+    );
 
     return CustomScrollView(
       slivers: [
@@ -333,10 +339,8 @@ class _HouseholdRow extends StatelessWidget {
         Expanded(
           child: Text(
             name,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: cs.onPrimary,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: cs.onPrimary, fontWeight: FontWeight.w600),
           ),
         ),
         if (onInvite != null)
@@ -476,9 +480,8 @@ class _SectionHeader extends ConsumerWidget {
               'Últimos movimientos',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
           TextButton(

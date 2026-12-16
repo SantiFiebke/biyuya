@@ -116,12 +116,10 @@ class ReportView extends ConsumerWidget {
 /// Void wrapper: evita la caída silenciosa de Future en callbacks.
 void _navigateToExpense(BuildContext context, NavigatorBase nav) {
   unawaited(
-    Future.sync(() => nav.push(AppRoute.expenseNew.path)).catchError((
-      Object e,
-      StackTrace s,
-    ) {
-      Logger().e('Failed to navigate to expense', error: e, stackTrace: s);
-    }),
+    Future.sync(() => nav.push(AppRoute.expenseNew.path))
+        .catchError((Object e, StackTrace s) {
+          Logger().e('Failed to navigate to expense', error: e, stackTrace: s);
+        }),
   );
 }
 
@@ -160,9 +158,8 @@ class ReportContent extends StatelessWidget {
           const SizedBox(height: 24),
           Text(
             'Desglose por categoría',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           if (sortedBreakdowns.isEmpty)
@@ -246,9 +243,8 @@ class MonthNavigator extends ConsumerWidget {
           selected != null
               ? '${_monthNames[selected.month - 1]} ${selected.year}'
               : 'Cargando...',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         IconButton(
           icon: const Icon(Icons.chevron_right),
@@ -357,9 +353,9 @@ class CategoryBreakdownTile extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(

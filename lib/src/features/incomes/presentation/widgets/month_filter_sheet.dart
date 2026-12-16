@@ -129,11 +129,7 @@ class _SheetHeader extends StatelessWidget {
 
 /// Single selectable month row.
 class _MonthRow extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  const new({required this.label, required this.selected, required this.onTap});
 
   final String label;
   final bool selected;

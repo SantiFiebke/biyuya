@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:biyuya/src/features/projects/data/repositories/project_repository_impl.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
@@ -100,25 +102,20 @@ void main() {
     repository = ProjectRepositoryImpl(client);
 
     when(() => client.from('projects')).thenAnswer((_) => queryBuilder);
-    when(
-      () => client.from('project_contributions'),
-    ).thenAnswer((_) => queryBuilder);
+    when(() => client.from('project_contributions'))
+        .thenAnswer((_) => queryBuilder);
     when(() => queryBuilder.select(any())).thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.select(any())).thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.eq(any(), any())).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.order(any(), ascending: any(named: 'ascending')),
-    ).thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.order(any(), ascending: any(named: 'ascending')))
+        .thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.single()).thenAnswer((_) => singleBuilder);
-    when(
-      () => filterBuilder.maybeSingle(),
-    ).thenAnswer((_) => maybeSingleBuilder);
-    when(
-      () => queryBuilder.insert(any<Map<String, dynamic>>()),
-    ).thenAnswer((_) => filterBuilder);
-    when(
-      () => queryBuilder.update(any<Map<String, dynamic>>()),
-    ).thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.maybeSingle())
+        .thenAnswer((_) => maybeSingleBuilder);
+    when(() => queryBuilder.insert(any<Map<String, dynamic>>()))
+        .thenAnswer((_) => filterBuilder);
+    when(() => queryBuilder.update(any<Map<String, dynamic>>()))
+        .thenAnswer((_) => filterBuilder);
     when(
       () => queryBuilder.upsert(
         any<Map<String, dynamic>>(),
@@ -199,9 +196,8 @@ void main() {
 
   group('ProjectRepositoryImpl.getProjects', () {
     test('filters by household and orders createdAt desc', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => [_projectRow(), _projectRow(id: 2)]);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => [_projectRow(), _projectRow(id: 2)]);
 
       final result = await repository.getProjects(householdId: 42);
 
@@ -211,15 +207,13 @@ void main() {
       expect(projects[0].householdId, 42);
       verify(() => client.from('projects')).called(1);
       verify(() => filterBuilder.eq('household_id', 42)).called(1);
-      verify(
-        () => filterBuilder.order('created_at', ascending: false),
-      ).called(1);
+      verify(() => filterBuilder.order('created_at', ascending: false))
+          .called(1);
     });
 
     test('empty table returns an empty list', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       final result = await repository.getProjects(householdId: 42);
 
@@ -230,9 +224,8 @@ void main() {
 
   group('ProjectRepositoryImpl.getProjectById', () {
     test('returns the parsed project when the row exists', () async {
-      when(
-        () => maybeSingleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _projectRow(id: 3));
+      when(() => maybeSingleBuilder.timeout(any()))
+          .thenAnswer((_) async => _projectRow(id: 3));
 
       final result = await repository.getProjectById(id: 3);
 
@@ -241,9 +234,8 @@ void main() {
     });
 
     test('returns Success(null) when the row is missing', () async {
-      when(
-        () => maybeSingleBuilder.timeout(any()),
-      ).thenAnswer((_) async => null);
+      when(() => maybeSingleBuilder.timeout(any()))
+          .thenAnswer((_) async => null);
 
       final result = await repository.getProjectById(id: 404);
 
@@ -254,9 +246,8 @@ void main() {
 
   group('ProjectRepositoryImpl.createProject', () {
     test('inserts the payload with active status and no sync_status', () async {
-      when(
-        () => singleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _projectRow(id: 9));
+      when(() => singleBuilder.timeout(any()))
+          .thenAnswer((_) async => _projectRow(id: 9));
 
       final deadline = DateTime(2026, 12, 31);
       final result = await repository.createProject(
@@ -272,9 +263,9 @@ void main() {
       expect(result.tryGetSuccess()!.id, 9);
 
       final payload =
-          verify(
-                () => queryBuilder.insert(captureAny<Map<String, dynamic>>()),
-              ).captured.single
+          verify(() => queryBuilder.insert(captureAny<Map<String, dynamic>>()))
+                  .captured
+                  .single
               as Map<Object?, Object?>;
       expect(payload['household_id'], 42);
       expect(payload['name'], 'Auto');
@@ -291,9 +282,8 @@ void main() {
 
   group('ProjectRepositoryImpl.updateProject', () {
     test('updates by id and sends the requested status', () async {
-      when(
-        () => singleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _projectRow(id: 4, status: 'completed'));
+      when(() => singleBuilder.timeout(any()))
+          .thenAnswer((_) async => _projectRow(id: 4, status: 'completed'));
 
       final result = await repository.updateProject(
         id: 4,
@@ -306,9 +296,9 @@ void main() {
       expect(result.tryGetSuccess()!.status, ProjectStatus.completed);
 
       final payload =
-          verify(
-                () => queryBuilder.update(captureAny<Map<String, dynamic>>()),
-              ).captured.single
+          verify(() => queryBuilder.update(captureAny<Map<String, dynamic>>()))
+                  .captured
+                  .single
               as Map<Object?, Object?>;
       expect(payload['name'], 'Vacaciones');
       expect(payload['status'], 'completed');
@@ -341,9 +331,8 @@ void main() {
     });
 
     test('adds the project filter only when projectId is given', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       await repository.getContributions(householdId: 42, projectId: 7);
 
@@ -351,9 +340,8 @@ void main() {
     });
 
     test('omits the project filter when projectId is null', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       await repository.getContributions(householdId: 42);
 
@@ -406,9 +394,8 @@ void main() {
     });
 
     test('parses a pending sync_status echoed by the backend', () async {
-      when(
-        () => singleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _contributionRow(syncStatus: 'pending'));
+      when(() => singleBuilder.timeout(any()))
+          .thenAnswer((_) async => _contributionRow(syncStatus: 'pending'));
 
       final result = await repository.createContribution(
         householdId: 42,
@@ -427,9 +414,8 @@ void main() {
 
   group('ProjectRepositoryImpl.updateContribution', () {
     test('updates by id and returns the parsed contribution', () async {
-      when(
-        () => singleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _contributionRow(id: 7, amount: 900));
+      when(() => singleBuilder.timeout(any()))
+          .thenAnswer((_) async => _contributionRow(id: 7, amount: 900));
 
       final result = await repository.updateContribution(
         id: 7,
@@ -441,9 +427,9 @@ void main() {
       expect(result.tryGetSuccess()!.amount, 900);
 
       final payload =
-          verify(
-                () => queryBuilder.update(captureAny<Map<String, dynamic>>()),
-              ).captured.single
+          verify(() => queryBuilder.update(captureAny<Map<String, dynamic>>()))
+                  .captured
+                  .single
               as Map<Object?, Object?>;
       expect(payload['amount'], 900);
       expect(payload['description'], 'Corregido');
@@ -456,14 +442,198 @@ void main() {
 
   group('ProjectRepositoryImpl.deleteContribution', () {
     test('deletes by id and returns Success(null)', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       final result = await repository.deleteContribution(id: 7);
 
       expect(result.isSuccess(), isTrue);
       verify(() => filterBuilder.eq('id', 7)).called(1);
+    });
+  });
+
+  group('ProjectRepositoryImpl cache', () {
+    test(
+      'getProjects serves a second call from cache within the TTL',
+      () async {
+        when(() => filterBuilder.timeout(any()))
+            .thenAnswer((_) async => [_projectRow()]);
+
+        final first = await repository.getProjects(householdId: 42);
+        final second = await repository.getProjects(householdId: 42);
+
+        expect(first.tryGetSuccess(), hasLength(1));
+        expect(second.tryGetSuccess(), hasLength(1));
+        verify(() => filterBuilder.timeout(any())).called(1);
+      },
+    );
+
+    test('mutation during in-flight getProjects does not cache old result', () async {
+      final oldResponse = Completer<List<Map<String, dynamic>>>();
+      final oldGetQuery = _MockQueryBuilder();
+      final oldGetFilter = _MockFilterBuilder();
+      final newGetQuery = _MockQueryBuilder();
+      final newGetFilter = _MockFilterBuilder();
+      final mutationQuery = _MockQueryBuilder();
+      final mutationFilter = _MockFilterBuilder();
+      final mutationSingle = _MockSingleBuilder();
+
+      void stubGetChain(
+        _MockQueryBuilder query,
+        _MockFilterBuilder filter,
+        Future<List<Map<String, dynamic>>> Function() response,
+      ) {
+        when(() => query.select(any())).thenAnswer((_) => filter);
+        when(() => filter.eq(any(), any())).thenAnswer((_) => filter);
+        when(() => filter.order(any(), ascending: any(named: 'ascending')))
+            .thenAnswer((_) => filter);
+        when(() => filter.timeout(any())).thenAnswer((_) => response());
+      }
+
+      stubGetChain(oldGetQuery, oldGetFilter, () => oldResponse.future);
+      stubGetChain(newGetQuery, newGetFilter, () async => [_projectRow(id: 3)]);
+      when(() => mutationQuery.insert(any<Map<String, dynamic>>()))
+          .thenAnswer((_) => mutationFilter);
+      when(() => mutationFilter.select(any()))
+          .thenAnswer((_) => mutationFilter);
+      when(mutationFilter.single).thenAnswer((_) => mutationSingle);
+      when(() => mutationSingle.timeout(any()))
+          .thenAnswer((_) async => _projectRow(id: 2));
+
+      var calls = 0;
+      when(() => client.from('projects')).thenAnswer((_) {
+        calls++;
+        return switch (calls) {
+          1 => oldGetQuery,
+          2 => mutationQuery,
+          _ => newGetQuery,
+        };
+      });
+
+      final oldFuture = repository.getProjects(householdId: 42);
+      expect(calls, 1);
+
+      final created = await repository.createProject(
+        householdId: 42,
+        name: 'Nuevo',
+      );
+      expect(created.tryGetSuccess()!.id, 2);
+      expect(calls, 2);
+
+      oldResponse.complete([_projectRow()]);
+      final oldResult = await oldFuture;
+
+      // The pre-mutation caller still receives its response...
+      expect(oldResult.tryGetSuccess()!.single.id, 1);
+      // ...but a subsequent read must hit the server again, not the old cache.
+      final next = await repository.getProjects(householdId: 42);
+      expect(next.tryGetSuccess()!.single.id, 3);
+      expect(calls, 3);
+    });
+
+    test('getContributions caches per (household, projectId) key', () async {
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => [_contributionRow()]);
+
+      await repository.getContributions(householdId: 42);
+      await repository.getContributions(householdId: 42);
+      await repository.getContributions(householdId: 42, projectId: 7);
+      await repository.getContributions(householdId: 43);
+
+      // Same key twice hits; other projectId and other household miss.
+      verify(() => filterBuilder.timeout(any())).called(3);
+    });
+
+    test(
+      'successful project mutations invalidate the projects cache',
+      () async {
+        when(() => filterBuilder.timeout(any()))
+            .thenAnswer((_) async => [_projectRow()]);
+        when(() => singleBuilder.timeout(any()))
+            .thenAnswer((_) async => _projectRow(id: 2));
+
+        await repository.getProjects(householdId: 42);
+        await repository.createProject(householdId: 42, name: 'Nuevo');
+        await repository.getProjects(householdId: 42);
+        await repository.updateProject(
+          id: 2,
+          name: 'Actualizado',
+          status: ProjectStatus.completed,
+        );
+        await repository.getProjects(householdId: 42);
+
+        verify(() => filterBuilder.timeout(any())).called(3);
+      },
+    );
+
+    test(
+      'successful contribution mutations invalidate the contributions cache',
+      () async {
+        when(() => filterBuilder.timeout(any()))
+            .thenAnswer((_) async => [_contributionRow()]);
+        when(() => singleBuilder.timeout(any()))
+            .thenAnswer((_) async => _contributionRow(id: 2));
+
+        await repository.getContributions(householdId: 42);
+        await repository.createContribution(
+          householdId: 42,
+          projectId: 7,
+          amount: 10,
+          date: DateTime(2026, 9, 10),
+          userUuid: 'user-1',
+        );
+        await repository.getContributions(householdId: 42);
+        await repository.updateContribution(
+          id: 7,
+          amount: 20,
+          date: DateTime(2026, 9, 11),
+        );
+        await repository.getContributions(householdId: 42);
+        await repository.deleteContribution(id: 7);
+        await repository.getContributions(householdId: 42);
+
+        verify(() => filterBuilder.order('date', ascending: false)).called(4);
+      },
+    );
+
+    test('errors are not cached', () async {
+      var attempts = 0;
+      when(() => client.from('projects')).thenAnswer((_) {
+        attempts++;
+        if (attempts == 1) {
+          throw Exception('offline');
+        }
+        return queryBuilder;
+      });
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => [_projectRow()]);
+
+      final first = await repository.getProjects(householdId: 42);
+      final second = await repository.getProjects(householdId: 42);
+
+      expect(first.isError(), isTrue);
+      expect(second.isSuccess(), isTrue);
+      verify(() => filterBuilder.timeout(any())).called(1);
+    });
+
+    test('contribution errors are not cached', () async {
+      var attempts = 0;
+      when(() => client.from('project_contributions')).thenAnswer((_) {
+        attempts++;
+        if (attempts == 1) {
+          throw Exception('offline');
+        }
+        return queryBuilder;
+      });
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => [_contributionRow()]);
+
+      final first = await repository.getContributions(householdId: 42);
+      final second = await repository.getContributions(householdId: 42);
+
+      expect(first.isError(), isTrue);
+      expect(second.isSuccess(), isTrue);
+      verify(() => filterBuilder.timeout(any())).called(1);
     });
   });
 }

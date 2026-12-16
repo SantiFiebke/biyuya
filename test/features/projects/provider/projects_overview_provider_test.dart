@@ -60,9 +60,8 @@ void main() {
   group('projectsOverview', () {
     test('sums remote and pending contributions of each project', () async {
       final project = makeProject(targetAmount: 1000);
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success([project]));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success([project]));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => Success([
           makeContribution(amount: 300, date: DateTime(2026, 1, 10)),
@@ -126,9 +125,8 @@ void main() {
         makeProject(id: 4, status: ProjectStatus.completed, targetAmount: 100),
         makeProject(targetAmount: 100),
       ];
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => Success(projects));
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => Success(projects));
       when(() => repository.getContributions(householdId: 1)).thenAnswer(
         (_) async => Success([
           makeContribution(id: 11, amount: 80),
@@ -153,9 +151,8 @@ void main() {
         when(
           () => repository.getProjects(householdId: 1),
         ).thenAnswer((_) async => Success([makeProject(targetAmount: 1000)]));
-        when(
-          () => repository.getContributions(householdId: 1),
-        ).thenAnswer((_) async => const Error(ProjectFailure('db error')));
+        when(() => repository.getContributions(householdId: 1))
+            .thenAnswer((_) async => const Error(ProjectFailure('db error')));
 
         final container = createContainer();
         final overviews = await container.read(projectsOverviewProvider.future);
@@ -174,9 +171,8 @@ void main() {
         when(
           () => repository.getProjects(householdId: 1),
         ).thenAnswer((_) async => Success([makeProject(targetAmount: 1000)]));
-        when(
-          () => repository.getContributions(householdId: 1),
-        ).thenAnswer((_) async => const Success([]));
+        when(() => repository.getContributions(householdId: 1))
+            .thenAnswer((_) async => const Success([]));
 
         final container = createContainer(
           pending: [
@@ -217,12 +213,10 @@ void main() {
       final pendingStore = _GatedPendingStore(
         Completer<List<ProjectContribution>>(),
       );
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) async => const Error(ProjectFailure('db error')));
-      when(
-        () => repository.getContributions(householdId: 1),
-      ).thenAnswer((_) => contributionsCompleter.future);
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) async => const Error(ProjectFailure('db error')));
+      when(() => repository.getContributions(householdId: 1))
+          .thenAnswer((_) => contributionsCompleter.future);
 
       final container = createContainer(pendingStore: pendingStore);
       final future = container.read(projectsOverviewProvider.future);
@@ -261,12 +255,10 @@ void main() {
       final pendingCompleter = Completer<List<ProjectContribution>>();
       final pendingStore = _GatedPendingStore(pendingCompleter);
 
-      when(
-        () => repository.getProjects(householdId: 1),
-      ).thenAnswer((_) => projectsCompleter.future);
-      when(
-        () => repository.getContributions(householdId: 1),
-      ).thenAnswer((_) => contributionsCompleter.future);
+      when(() => repository.getProjects(householdId: 1))
+          .thenAnswer((_) => projectsCompleter.future);
+      when(() => repository.getContributions(householdId: 1))
+          .thenAnswer((_) => contributionsCompleter.future);
 
       final container = createContainer(pendingStore: pendingStore);
       final future = container.read(projectsOverviewProvider.future);

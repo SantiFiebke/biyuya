@@ -23,7 +23,10 @@ class HomeGoalsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final overviews = ref.watch(projectsOverviewProvider).value;
+    // select: loading/error flips that keep the same list must not rebuild.
+    final overviews = ref.watch(
+      projectsOverviewProvider.select((s) => s.value),
+    );
     if (overviews == null) {
       return const SizedBox.shrink();
     }

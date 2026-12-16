@@ -33,9 +33,8 @@ class BudgetProgressSection extends StatelessWidget {
         const SizedBox(height: 24),
         Text(
           'Presupuestos',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
         ...withBudget.map(

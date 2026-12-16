@@ -22,8 +22,7 @@ class MockExpenseRepository extends Mock implements ExpenseRepositoryImpl;
 
 /// In-memory [PendingExpenseStore] — never touches SharedPreferences.
 class FakePendingExpenseStore extends PendingExpenseStore {
-  new([List<Expense> initial = const []])
-    : _items = [...initial];
+  new([List<Expense> initial = const []]) : _items = [...initial];
 
   final List<Expense> _items;
 
@@ -339,21 +338,18 @@ void main() {
       expect(state.hasLoadedOnce, isTrue);
     });
 
-    test(
-      'hasLoadedOnce stays false during initial load, true after refresh',
-      () async {
-        // Force a rebuild: build() returns the fresh state (hasLoadedOnce false)
-        // and schedules the first refresh as a microtask.
-        container.invalidate(expenseListControllerProvider);
-        final initial = container.read(expenseListControllerProvider);
-        expect(initial.hasLoadedOnce, isFalse);
+    test('hasLoadedOnce stays false during initial load, true after refresh', () async {
+      // Force a rebuild: build() returns the fresh state (hasLoadedOnce false)
+      // and schedules the first refresh as a microtask.
+      container.invalidate(expenseListControllerProvider);
+      final initial = container.read(expenseListControllerProvider);
+      expect(initial.hasLoadedOnce, isFalse);
 
-        await settle();
+      await settle();
 
-        final loaded = container.read(expenseListControllerProvider);
-        expect(loaded.hasLoadedOnce, isTrue);
-      },
-    );
+      final loaded = container.read(expenseListControllerProvider);
+      expect(loaded.hasLoadedOnce, isTrue);
+    });
   });
 
   group('ExpenseListController filters', () {
@@ -560,13 +556,12 @@ void main() {
       );
       await settle();
 
-      when(() => repo.deleteExpense(id: any(named: 'id'))).thenAnswer((
-        invocation,
-      ) async {
-        final id = invocation.namedArguments[#id] as int;
-        serverItems.removeWhere((e) => e.id == id);
-        return const Success(null);
-      });
+      when(() => repo.deleteExpense(id: any(named: 'id')))
+          .thenAnswer((invocation) async {
+            final id = invocation.namedArguments[#id] as int;
+            serverItems.removeWhere((e) => e.id == id);
+            return const Success(null);
+          });
 
       container.listen(expenseControllerProvider, (_, _) {});
       calls.clear();

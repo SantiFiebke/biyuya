@@ -164,9 +164,9 @@ void main() {
       // Summary usa colorScheme.error para el total negativo.
       expect(
         total.color,
-        Theme.of(
-          tester.element(find.byType(ProjectSummaryCard)),
-        ).colorScheme.error,
+        Theme.of(tester.element(find.byType(ProjectSummaryCard)))
+            .colorScheme
+            .error,
       );
 
       expect(
@@ -327,9 +327,8 @@ void main() {
           child: const ProjectDetailView(projectId: 1),
           theme: _theme(),
           overrides: [
-            projectByIdProvider(
-              id: 1,
-            ).overrideWith(() => _FakeProjectById(makeProject())),
+            projectByIdProvider(id: 1)
+                .overrideWith(() => _FakeProjectById(makeProject())),
             projectContributionsProvider(projectId: 1).overrideWithValue(
               AsyncError<List<ProjectContribution>>(
                 StateError('contributions down'),

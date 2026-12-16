@@ -101,9 +101,8 @@ Future<GoalsMonthlyReport> goalsMonthlyReport(
   final repository = ref.watch(projectRepositoryProvider);
   final pendingStore = ref.watch(pendingContributionStoreProvider);
 
-  final projects = (await repository.getProjects(
-    householdId: householdId,
-  )).when((data) => data, (failure) => throw StateError(failure.message));
+  final projects = (await repository.getProjects(householdId: householdId))
+      .when((data) => data, (failure) => throw StateError(failure.message));
   final contributions = (await repository.getContributions(
     householdId: householdId,
   )).when((data) => data, (failure) => throw StateError(failure.message));

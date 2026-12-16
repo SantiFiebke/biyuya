@@ -13,9 +13,8 @@ class MovimientosSegmented extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isIncome = GoRouterState.of(
-      context,
-    ).uri.path.startsWith(AppRoute.incomes.path);
+    final isIncome = GoRouterState.of(context).uri.path
+        .startsWith(AppRoute.incomes.path);
     final selectedTab = isIncome
         ? _MovimientosTab.ingresos
         : _MovimientosTab.gastos;

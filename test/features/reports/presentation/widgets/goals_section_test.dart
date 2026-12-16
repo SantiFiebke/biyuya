@@ -216,9 +216,9 @@ void main() {
         amounts.every(
           (amount) =>
               amount.color ==
-              Theme.of(
-                tester.element(find.byType(GoalsSection)),
-              ).colorScheme.error,
+              Theme.of(tester.element(find.byType(GoalsSection)))
+                  .colorScheme
+                  .error,
         ),
         isTrue,
       );

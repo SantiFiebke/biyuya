@@ -8,15 +8,42 @@ import 'package:multiple_result/multiple_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 class ProjectRepositoryImpl implements ProjectRepositoryBase {
-  const new(this._client);
+  new(this._client);
 
   final supabase.SupabaseClient _client;
+
+  final _projectsCache = <int, _CacheEntry<List<Project>>>{};
+
+  /// Clave: (hogar, proyecto); `projectId` null = todos los aportes del hogar.
+  final _contributionsCache =
+      <(int, int?), _CacheEntry<List<ProjectContribution>>>{};
+
+  /// Bumped by every successful mutation; a fetch that started earlier must not
+  /// re-populate a cache with pre-mutation data.
+  int _epoch = 0;
+
+  /// The epoch stops an in-flight fetch from caching its pre-mutation result.
+  void _invalidateProjects() {
+    _epoch++;
+    _projectsCache.clear();
+  }
+
+  void _invalidateContributions() {
+    _epoch++;
+    _contributionsCache.clear();
+  }
 
   @override
   Future<Result<List<Project>, ProjectFailure>> getProjects({
     required int householdId,
   }) async {
+    final cached = _projectsCache[householdId];
+    if (cached != null && cached.isFresh) {
+      return Success(List.of(cached.value));
+    }
+
     try {
+      final epoch = _epoch;
       final data = await _client
           .from('projects')
           .select()
@@ -25,6 +52,9 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .timeout(kNetworkTimeout);
 
       final projects = data.map(ProjectModel.fromJson).toList();
+      if (epoch == _epoch) {
+        _projectsCache[householdId] = _CacheEntry(projects);
+      }
       return Success(projects);
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al obtener proyectos: $e'));
@@ -79,6 +109,8 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
+      // Mutación: la cache deja de valer (es por hogar, un solo hogar en juego).
+      _invalidateProjects();
       return Success(ProjectModel.fromJson(data));
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al crear proyecto: $e'));
@@ -113,6 +145,7 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
+      _invalidateProjects();
       return Success(ProjectModel.fromJson(data));
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al actualizar proyecto: $e'));
@@ -124,7 +157,14 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
     required int householdId,
     int? projectId,
   }) async {
+    final key = (householdId, projectId);
+    final cached = _contributionsCache[key];
+    if (cached != null && cached.isFresh) {
+      return Success(List.of(cached.value));
+    }
+
     try {
+      final epoch = _epoch;
       var query = _client
           .from('project_contributions')
           .select('*, profiles(name)')
@@ -141,6 +181,9 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
       final contributions = data
           .map(ProjectContributionModel.fromJson)
           .toList();
+      if (epoch == _epoch) {
+        _contributionsCache[key] = _CacheEntry(contributions);
+      }
       return Success(contributions);
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al obtener aportes: $e'));
@@ -175,6 +218,7 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
+      _invalidateContributions();
       return Success(ProjectContributionModel.fromJson(data));
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al crear aporte: $e'));
@@ -203,6 +247,7 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .single()
           .timeout(kNetworkTimeout);
 
+      _invalidateContributions();
       return Success(ProjectContributionModel.fromJson(data));
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al actualizar aporte: $e'));
@@ -219,9 +264,24 @@ class ProjectRepositoryImpl implements ProjectRepositoryBase {
           .delete()
           .eq('id', id)
           .timeout(kNetworkTimeout);
+      _invalidateContributions();
       return const Success(null);
     } on Exception catch (e) {
       return Error(ProjectFailure('Error al eliminar aporte: $e'));
     }
   }
+}
+
+/// Entrada de cache en memoria con TTL corto (~30s): evita reconsultar lo mismo
+/// al montar la home (overview + reporte piden los mismos datos). No persiste;
+/// las mutaciones la tiran. Solo guarda éxitos.
+class _CacheEntry<T> {
+  new(this.value) : expiresAt = DateTime.now().add(_ttl);
+
+  static const _ttl = Duration(seconds: 30);
+
+  final T value;
+  final DateTime expiresAt;
+
+  bool get isFresh => DateTime.now().isBefore(expiresAt);
 }

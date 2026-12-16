@@ -41,9 +41,8 @@ class DebtSettlementSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
           child: Text(
             'Liquidación de deudas',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         const Divider(height: 1),

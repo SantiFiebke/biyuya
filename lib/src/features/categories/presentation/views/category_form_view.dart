@@ -289,9 +289,8 @@ class _KindSelector extends StatelessWidget {
       children: [
         Text(
           'Tipo',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 8),
         SegmentedButton<CategoryKind>(

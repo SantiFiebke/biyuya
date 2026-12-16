@@ -21,8 +21,7 @@ class MockProjectRepository extends Mock implements ProjectRepositoryBase;
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  new([List<ProjectContribution> initial = const []])
-    : _items = [...initial];
+  new([List<ProjectContribution> initial = const []]) : _items = [...initial];
 
   final List<ProjectContribution> _items;
 
@@ -152,9 +151,8 @@ void main() {
     store = FakePendingContributionStore();
     orderLog = <String>[];
 
-    when(
-      () => mockRepo.getProjects(householdId: any(named: 'householdId')),
-    ).thenAnswer((_) async => const Success([]));
+    when(() => mockRepo.getProjects(householdId: any(named: 'householdId')))
+        .thenAnswer((_) async => const Success([]));
     when(
       () => mockRepo.createProject(
         householdId: any(named: 'householdId'),
@@ -190,9 +188,8 @@ void main() {
     test(
       'starts as AsyncData([]) and auto-loads from the repository',
       () async {
-        when(
-          () => mockRepo.getProjects(householdId: 1),
-        ).thenAnswer((_) async => Success([makeProject(id: 3)]));
+        when(() => mockRepo.getProjects(householdId: 1))
+            .thenAnswer((_) async => Success([makeProject(id: 3)]));
 
         container.listen(projectControllerProvider, (_, _) {});
         expect(container.read(projectControllerProvider).value, isEmpty);
@@ -207,9 +204,8 @@ void main() {
     );
 
     test('sets AsyncError when the remote load fails', () async {
-      when(
-        () => mockRepo.getProjects(householdId: any(named: 'householdId')),
-      ).thenAnswer((_) async => const Error(ProjectFailure('db error')));
+      when(() => mockRepo.getProjects(householdId: any(named: 'householdId')))
+          .thenAnswer((_) async => const Error(ProjectFailure('db error')));
 
       await startController();
 

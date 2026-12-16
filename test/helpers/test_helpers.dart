@@ -55,8 +55,7 @@ class MockProjectRepository extends Mock implements ProjectRepositoryBase;
 
 /// In-memory [PendingContributionStore] — never touches SharedPreferences.
 class FakePendingContributionStore extends PendingContributionStore {
-  new([List<ProjectContribution> initial = const []])
-    : _items = [...initial];
+  new([List<ProjectContribution> initial = const []]) : _items = [...initial];
 
   final List<ProjectContribution> _items;
 

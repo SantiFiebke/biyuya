@@ -75,31 +75,25 @@ void main() {
     when(() => queryBuilder.select(any())).thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.select(any())).thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.eq(any(), any())).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.gte(any(), any()),
-    ).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.lte(any(), any()),
-    ).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.order(any(), ascending: any(named: 'ascending')),
-    ).thenAnswer((_) => filterBuilder);
-    when(
-      () => filterBuilder.range(any(), any()),
-    ).thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.gte(any(), any()))
+        .thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.lte(any(), any()))
+        .thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.order(any(), ascending: any(named: 'ascending')))
+        .thenAnswer((_) => filterBuilder);
+    when(() => filterBuilder.range(any(), any()))
+        .thenAnswer((_) => filterBuilder);
     when(() => filterBuilder.single()).thenAnswer((_) => singleBuilder);
-    when(
-      () => filterBuilder.maybeSingle(),
-    ).thenAnswer((_) => maybeSingleBuilder);
+    when(() => filterBuilder.maybeSingle())
+        .thenAnswer((_) => maybeSingleBuilder);
     when(
       () => queryBuilder.upsert(
         any<Map<String, dynamic>>(),
         onConflict: any(named: 'onConflict'),
       ),
     ).thenAnswer((_) => filterBuilder);
-    when(
-      () => queryBuilder.update(any<Map<String, dynamic>>()),
-    ).thenAnswer((_) => filterBuilder);
+    when(() => queryBuilder.update(any<Map<String, dynamic>>()))
+        .thenAnswer((_) => filterBuilder);
     when(() => queryBuilder.delete()).thenAnswer((_) => filterBuilder);
   });
 
@@ -219,9 +213,8 @@ void main() {
     });
 
     test('December range rolls over to the last day of the month', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       final result = await repository.getIncomesByMonth(
         householdId: 42,
@@ -258,18 +251,16 @@ void main() {
 
       expect(result.tryGetSuccess(), hasLength(1));
       verify(() => filterBuilder.eq('category_id', 9)).called(1);
-      verify(
-        () => filterBuilder.gte('date', start.toIso8601String()),
-      ).called(1);
+      verify(() => filterBuilder.gte('date', start.toIso8601String()))
+          .called(1);
       verify(() => filterBuilder.lte('date', end.toIso8601String())).called(1);
       verify(() => filterBuilder.eq('user_uuid', 'user-1')).called(1);
       verify(() => filterBuilder.range(30, 59)).called(1);
     });
 
     test('omits filters when null', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       await repository.getIncomesPage(householdId: 42, limit: 30, offset: 0);
 
@@ -313,9 +304,8 @@ void main() {
     test(
       'returns Income with pending sync_status when backend echoes it',
       () async {
-        when(
-          () => singleBuilder.timeout(any()),
-        ).thenAnswer((_) async => _row(syncStatus: 'pending'));
+        when(() => singleBuilder.timeout(any()))
+            .thenAnswer((_) async => _row(syncStatus: 'pending'));
 
         final result = await repository.createIncome(
           amount: 1,
@@ -332,9 +322,8 @@ void main() {
 
   group('IncomeRepositoryImpl.updateIncome', () {
     test('updates by id and returns the parsed income', () async {
-      when(
-        () => singleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _row(id: 7, amount: 900));
+      when(() => singleBuilder.timeout(any()))
+          .thenAnswer((_) async => _row(id: 7, amount: 900));
 
       final result = await repository.updateIncome(
         id: 7,
@@ -347,9 +336,9 @@ void main() {
       verify(() => filterBuilder.eq('id', 7)).called(1);
       // last_modified_at is server-sync metadata; it must be present.
       final payload =
-          verify(
-                () => queryBuilder.update(captureAny<Map<String, dynamic>>()),
-              ).captured.single
+          verify(() => queryBuilder.update(captureAny<Map<String, dynamic>>()))
+                  .captured
+                  .single
               as Map<Object?, Object?>;
       expect(payload['last_modified_at'], isNotNull);
       expect(payload['amount'], 900);
@@ -358,9 +347,8 @@ void main() {
 
   group('IncomeRepositoryImpl.deleteIncome', () {
     test('deletes by id and returns Success(null)', () async {
-      when(
-        () => filterBuilder.timeout(any()),
-      ).thenAnswer((_) async => const []);
+      when(() => filterBuilder.timeout(any()))
+          .thenAnswer((_) async => const []);
 
       final result = await repository.deleteIncome(id: 7);
 
@@ -371,9 +359,8 @@ void main() {
 
   group('IncomeRepositoryImpl.getIncomeById', () {
     test('returns Success(income) when the row exists', () async {
-      when(
-        () => maybeSingleBuilder.timeout(any()),
-      ).thenAnswer((_) async => _row(id: 3));
+      when(() => maybeSingleBuilder.timeout(any()))
+          .thenAnswer((_) async => _row(id: 3));
 
       final result = await repository.getIncomeById(id: 3);
 
@@ -382,9 +369,8 @@ void main() {
     });
 
     test('returns Success(null) when the row is missing', () async {
-      when(
-        () => maybeSingleBuilder.timeout(any()),
-      ).thenAnswer((_) async => null);
+      when(() => maybeSingleBuilder.timeout(any()))
+          .thenAnswer((_) async => null);
 
       final result = await repository.getIncomeById(id: 404);
 
