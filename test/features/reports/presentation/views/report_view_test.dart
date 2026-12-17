@@ -1,7 +1,12 @@
+// Fakes below publish `AsyncLoading.copyWithPrevious` — the same state the
+// real controller produces during a reload (annotated @internal in riverpod).
+// ignore_for_file: invalid_use_of_internal_member
+
 import 'dart:async';
 
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
+import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/provider/categories_provider.dart';
@@ -41,11 +46,54 @@ class _NoHouseholdAuthSession extends AuthSessionController {
 }
 
 /// Stuck in AsyncLoading with no previous value → exercises the skeleton
-/// branch (the real controller always seeds AsyncData, so `when` skips
-/// loading on refresh).
+/// branch. The real controller returns AsyncLoading in build() too, but loads
+/// via a microtask, so it escapes this state on the next pump.
 class _StuckReportController extends ReportController {
   @override
   AsyncValue<ReportState> build() => const AsyncLoading<ReportState>();
+}
+
+/// Loading WITH a previous (report-less) value — the shape the real controller
+/// publishes while the next month is fetched after an empty month
+/// (`AsyncLoading.copyWithPrevious(AsyncData(report: null))`, which riverpod 3
+/// materialises as an AsyncData flagged `isLoading`). Resolves to an empty
+/// month once [_monthGate] completes.
+class _LoadingWithPreviousEmptyController extends ReportController {
+  @override
+  AsyncValue<ReportState> build() {
+    unawaited(
+      Future.microtask(() async {
+        await _monthGate.future;
+        if (!ref.mounted) {
+          return;
+        }
+        state = const AsyncData(ReportState(year: 2025, month: 6));
+      }),
+    );
+    return const AsyncLoading<ReportState>().copyWithPrevious(
+      const AsyncData(ReportState(year: 2025, month: 7)),
+    );
+  }
+}
+
+/// Completed by the test to release a gated month change.
+late Completer<void> _monthGate;
+
+/// Month change that resolves to an empty month (no report), retaining the
+/// previous value while loading — the real controller's sequence when the
+/// selected month has no data. Starts with data so the month chevrons exist.
+class _EmptyAfterMonthChangeController extends ReportController {
+  @override
+  AsyncValue<ReportState> build() =>
+      const AsyncData(ReportState(year: 2025, month: 7, report: _testReport));
+
+  @override
+  Future<void> previousMonth() async {
+    final gate = _monthGate;
+    state = const AsyncLoading<ReportState>().copyWithPrevious(state);
+    await gate.future;
+    state = const AsyncData(ReportState(year: 2025, month: 6));
+  }
 }
 
 const _testReport = MonthlyReport(
@@ -336,6 +384,157 @@ void main() {
 
       expect(find.byType(ReportSkeleton), findsOneWidget);
     });
+
+    testWidgets('shows skeleton, not empty view, while loading with a '
+        'previous report-less state', (tester) async {
+      // Regression: during the initial load the view must show the skeleton,
+      // not 'Sin datos este mes' (build() used to seed AsyncData(report: null),
+      // which `when`/`switch` read as an empty month).
+      final completer = Completer<Result<MonthlyReport, ReportFailure>>();
+      when(
+        () => mockRepo.getMonthlyReport(
+          householdId: any(named: 'householdId'),
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer((_) => completer.future);
+
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ReportView(),
+          overrides: defaultOverrides(),
+          theme: theme,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(ReportSkeleton), findsOneWidget);
+      expect(find.text('Sin datos este mes'), findsNothing);
+      expect(find.byType(EmptyView), findsNothing);
+
+      completer.complete(const Success(_testReport));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(ReportSkeleton), findsNothing);
+      expect(find.byType(ReportContent), findsOneWidget);
+      expect(find.text('Sin datos este mes'), findsNothing);
+    });
+
+    testWidgets('month change keeps the previous month visible until it '
+        'resolves', (tester) async {
+      final completer = Completer<Result<MonthlyReport, ReportFailure>>();
+
+      await pumpReport(tester);
+      expect(find.byType(ReportContent), findsOneWidget);
+
+      // Gate the next month fetch so the in-flight frame is observable.
+      when(
+        () => mockRepo.getMonthlyReport(
+          householdId: any(named: 'householdId'),
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+          categories: any(named: 'categories'),
+        ),
+      ).thenAnswer((_) => completer.future);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_left));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // In-flight reload retains the previous report (AsyncData flagged
+      // isLoading in riverpod 3): no empty-state flash, no layout jump.
+      expect(find.text('Sin datos este mes'), findsNothing);
+      expect(find.byType(ReportContent), findsOneWidget);
+
+      completer.complete(const Success(_testReport));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(ReportContent), findsOneWidget);
+      expect(find.text('Sin datos este mes'), findsNothing);
+    });
+
+    testWidgets('month change resolves to an empty month only after loading', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      _monthGate = gate;
+      addTearDown(() => _monthGate = Completer<void>());
+
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ReportView(),
+          overrides: [
+            ...defaultOverrides(),
+            reportControllerProvider.overrideWith(
+              _EmptyAfterMonthChangeController.new,
+            ),
+          ],
+          theme: theme,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(ReportContent), findsOneWidget);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_left));
+      await tester.pump();
+
+      // Pending month: previous content retained, never the empty state.
+      expect(find.text('Sin datos este mes'), findsNothing);
+      expect(find.byType(ReportContent), findsOneWidget);
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Empty state only once the (empty) month resolved.
+      expect(find.text('Sin datos este mes'), findsOneWidget);
+      expect(find.byType(ReportContent), findsNothing);
+    });
+
+    testWidgets(
+      'month change from an empty month shows the skeleton, not the empty '
+      'state',
+      (tester) async {
+        // Regression: reloading a report-less month publishes
+        // `AsyncLoading.copyWithPrevious(AsyncData(report: null))`, which
+        // riverpod 3 materialises as AsyncData(isLoading: true, report: null).
+        // Without the view's isLoading guard that reads as an empty month.
+        final gate = Completer<void>();
+        _monthGate = gate;
+        addTearDown(() => _monthGate = Completer<void>());
+
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ReportView(),
+            overrides: [
+              ...defaultOverrides(),
+              reportControllerProvider.overrideWith(
+                _LoadingWithPreviousEmptyController.new,
+              ),
+            ],
+            theme: theme,
+          ),
+        );
+        await tester.pump();
+
+        // While loading: skeleton, never the empty state.
+        expect(find.byType(ReportSkeleton), findsOneWidget);
+        expect(find.text('Sin datos este mes'), findsNothing);
+
+        gate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Empty state only once the (report-less) month resolved.
+        expect(find.byType(ReportSkeleton), findsNothing);
+        expect(find.text('Sin datos este mes'), findsOneWidget);
+      },
+    );
 
     testWidgets('shows error text on failure', (tester) async {
       when(

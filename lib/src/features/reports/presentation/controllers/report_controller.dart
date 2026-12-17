@@ -81,8 +81,10 @@ class ReportController extends _$ReportController with RequestGuard {
   AsyncValue<ReportState> build() {
     invalidateRequests();
     final now = DateTime.now();
-    unawaited(Future.microtask(_loadReport));
-    return AsyncData(ReportState(year: now.year, month: now.month));
+    unawaited(
+      Future.microtask(() => _loadReport(year: now.year, month: now.month)),
+    );
+    return const AsyncLoading<ReportState>();
   }
 
   List<CategoryBreakdown> _sortedBreakdowns(MonthlyReport report) {
@@ -99,23 +101,13 @@ class ReportController extends _$ReportController with RequestGuard {
     return [...expenses, ...nonExpenses];
   }
 
-  Future<void> _loadReport() async {
-    // Capturado antes del AsyncLoading: fija qué mes dispara esta carga.
-    final selected = state.value;
-    if (selected == null) {
-      // Sin mes seleccionado (carga en vuelo o estado de error): no-op. NO
-      // invalidamos acá: eso descartaría la respuesta en vuelo y dejaría el
-      // estado atascado en AsyncLoading.
-      return;
-    }
+  Future<void> _loadReport({required int year, required int month}) async {
     final householdId = ref
         .read(authSessionControllerProvider)
         .value
         ?.householdIdValue;
     if (householdId == null) {
-      state = AsyncData(
-        ReportState(year: selected.year, month: selected.month),
-      );
+      state = AsyncData(ReportState(year: year, month: month));
       return;
     }
 
@@ -139,13 +131,13 @@ class ReportController extends _$ReportController with RequestGuard {
           .read(reportRepositoryProvider)
           .getMonthlyReport(
             householdId: householdId,
-            year: selected.year,
-            month: selected.month,
+            year: year,
+            month: month,
             categories: categories,
           );
     });
     if (result == null) {
-      return; // obsoleta: arrancó otra carga
+      return;
     }
     if (!ref.mounted) {
       return;
@@ -156,8 +148,8 @@ class ReportController extends _$ReportController with RequestGuard {
       state = AsyncData(
         ReportState(
           report: report,
-          year: selected.year,
-          month: selected.month,
+          year: year,
+          month: month,
           insights: insights,
           sortedBreakdowns: sortedBreakdowns,
         ),
@@ -165,20 +157,28 @@ class ReportController extends _$ReportController with RequestGuard {
     }, (failure) => state = AsyncError(failure, StackTrace.current));
   }
 
-  /// Recarga el reporte del mes seleccionado sin perder la selección.
+  /// Recarga el mes seleccionado sin perder la selección.
   /// A diferencia de `invalidate`, no re-ejecuta `build()` (que resetearía el
   /// mes a `DateTime.now()`), así el mes elegido se conserva tras una mutación.
-  Future<void> refresh() => _loadReport();
+  Future<void> refresh() {
+    final current = state.value;
+    final now = DateTime.now();
+    // Sin value (loading inicial o error) recarga el mes actual.
+    return _loadReport(
+      year: current?.year ?? now.year,
+      month: current?.month ?? now.month,
+    );
+  }
 
   Future<void> previousMonth() async {
     final current = state.value;
-    if (current == null) {
-      return;
-    }
-    final year = current.month == 1 ? current.year - 1 : current.year;
-    final month = current.month == 1 ? 12 : current.month - 1;
-    state = AsyncData(ReportState(year: year, month: month));
-    await _loadReport();
+    final now = DateTime.now();
+    final year = current?.year ?? now.year;
+    final month = current?.month ?? now.month;
+    await _loadReport(
+      year: month == 1 ? year - 1 : year,
+      month: month == 1 ? 12 : month - 1,
+    );
   }
 
   Future<void> nextMonth() async {
@@ -187,15 +187,14 @@ class ReportController extends _$ReportController with RequestGuard {
     if (current == null) {
       return;
     }
-    // Don't go beyond current month
-    if (current.year == now.year && current.month == now.month) {
-      return;
-    }
 
     final year = current.month == 12 ? current.year + 1 : current.year;
     final month = current.month == 12 ? 1 : current.month + 1;
-    state = AsyncData(ReportState(year: year, month: month));
-    await _loadReport();
+    if (year > now.year || (year == now.year && month > now.month)) {
+      return;
+    }
+
+    await _loadReport(year: year, month: month);
   }
 
   bool get canGoNext {

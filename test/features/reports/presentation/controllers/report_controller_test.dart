@@ -79,11 +79,13 @@ void main() {
   });
 
   group('ReportController', () {
-    test('build returns null data initially', () async {
+    test('build starts loading without seeded data', () async {
       final state = container.read(reportControllerProvider);
-      // Build seeds a ReportState for the current month; report data loads
-      // asynchronously and is still null at this point.
-      expect(state.value!.report, isNull);
+      // No AsyncData(report: null) while loading: the view read that as
+      // "Sin datos este mes" (when keeps the previous value on refresh).
+      expect(state, isA<AsyncLoading<ReportState>>());
+      expect(state.isLoading, isTrue);
+      expect(state.hasValue, isFalse);
       // Drain the unawaited _loadReport microtask before teardown.
       await waitForLoad();
     });
@@ -110,8 +112,126 @@ void main() {
       container.listen(reportControllerProvider, (_, _) {});
       await waitForLoad();
 
-      expect(container.read(reportControllerProvider).hasError, isTrue);
+      final state = container.read(reportControllerProvider);
+      expect(state, isA<AsyncError<ReportState>>());
+      expect(state.hasError, isTrue);
+      expect(state.hasValue, isFalse);
     });
+
+    test('without household ends in AsyncData with no report', () async {
+      // No household means nothing to request: the empty month is real data
+      // (EmptyView), not a loading placeholder.
+      final noHouseholdContainer = ProviderContainer(
+        overrides: [
+          reportRepositoryProvider.overrideWithValue(mockRepo),
+          categoryRepositoryProvider.overrideWithValue(categoryRepo),
+          authSessionControllerProvider.overrideWith(
+            FakeNoHouseholdAuthSession.new,
+          ),
+        ],
+      );
+      addTearDown(noHouseholdContainer.dispose);
+      noHouseholdContainer.listen(reportControllerProvider, (_, _) {});
+      await waitForLoad();
+
+      final state = noHouseholdContainer.read(reportControllerProvider);
+      expect(state, isA<AsyncData<ReportState>>());
+      expect(state.isLoading, isFalse);
+      expect(state.value!.report, isNull);
+      expect(state.value!.year, currentYear);
+      expect(state.value!.month, currentMonth);
+    });
+
+    test(
+      'previousMonth keeps loading with previous state until target resolves',
+      () async {
+        container.listen(reportControllerProvider, (_, _) {});
+        await waitForLoad();
+
+        final targetMonth = currentMonth == 1 ? 12 : currentMonth - 1;
+        final targetYear = currentMonth == 1 ? currentYear - 1 : currentYear;
+        final completer = Completer<Result<MonthlyReport, ReportFailure>>();
+        when(
+          () => mockRepo.getMonthlyReport(
+            householdId: 1,
+            year: targetYear,
+            month: targetMonth,
+            categories: any(named: 'categories'),
+          ),
+        ).thenAnswer((_) => completer.future);
+
+        final pending = container
+            .read(reportControllerProvider.notifier)
+            .previousMonth();
+        await waitForLoad();
+
+        // Loading WITH the previous month retained (riverpod 3 keeps it as an
+        // AsyncData flagged isLoading, so the view keeps the old month rather
+        // than flashing the empty state). The view's isLoading guard relies on
+        // copyWithPrevious returning AsyncData here, not AsyncLoading.
+        final loading = container.read(reportControllerProvider);
+        expect(loading, isA<AsyncData<ReportState>>());
+        expect(loading.isLoading, isTrue);
+        expect(loading.hasValue, isTrue);
+        expect(loading.value!.year, currentYear);
+        expect(loading.value!.month, currentMonth);
+        expect(loading.value!.report, isNotNull);
+
+        completer.complete(
+          Success(makeReport(year: targetYear, month: targetMonth)),
+        );
+        await pending;
+
+        final resolved = container.read(reportControllerProvider);
+        expect(resolved, isA<AsyncData<ReportState>>());
+        expect(resolved.isLoading, isFalse);
+        expect(resolved.value!.year, targetYear);
+        expect(resolved.value!.month, targetMonth);
+        expect(resolved.value!.report!.year, targetYear);
+        expect(resolved.value!.report!.month, targetMonth);
+      },
+    );
+
+    test(
+      'nextMonth keeps loading with previous state until target resolves',
+      () async {
+        container.listen(reportControllerProvider, (_, _) {});
+        await waitForLoad();
+
+        final notifier = container.read(reportControllerProvider.notifier);
+        // Step back first so nextMonth has somewhere to go.
+        await notifier.previousMonth();
+        final fromMonth = container.read(reportControllerProvider).value!.month;
+
+        final completer = Completer<Result<MonthlyReport, ReportFailure>>();
+        when(
+          () => mockRepo.getMonthlyReport(
+            householdId: 1,
+            year: currentYear,
+            month: currentMonth,
+            categories: any(named: 'categories'),
+          ),
+        ).thenAnswer((_) => completer.future);
+
+        final pending = notifier.nextMonth();
+        await waitForLoad();
+
+        final loading = container.read(reportControllerProvider);
+        expect(loading.isLoading, isTrue);
+        expect(loading.hasValue, isTrue);
+        expect(loading.value!.month, fromMonth);
+
+        completer.complete(
+          Success(makeReport(year: currentYear, month: currentMonth)),
+        );
+        await pending;
+
+        final resolved = container.read(reportControllerProvider);
+        expect(resolved, isA<AsyncData<ReportState>>());
+        expect(resolved.value!.year, currentYear);
+        expect(resolved.value!.month, currentMonth);
+      },
+    );
 
     test('previousMonth decrements month correctly', () async {
       container.listen(reportControllerProvider, (_, _) {});
@@ -276,38 +396,47 @@ void main() {
       () async {
         // Regression: refresh() must re-fetch the month currently selected in
         // state instead of rebuilding with DateTime.now().
-        container.read(reportControllerProvider);
+        // listen (not bare read): the provider is autoDispose and would be
+        // disposed before the scheduled load applies.
+        container.listen(reportControllerProvider, (_, _) {});
         await waitForLoad();
 
         ReportState stateOf() =>
             container.read(reportControllerProvider).value!;
 
         final notifier = container.read(reportControllerProvider.notifier);
-        // Walk back from the build-seeded current month to August 2026.
-        var guard = 0;
-        while (!(stateOf().year == 2026 && stateOf().month == 8)) {
-          await notifier.previousMonth();
-          expect(++guard, lessThan(24), reason: 'never reached Aug 2026');
-        }
-        expect(stateOf().month, 8);
+        // Walk exactly two months back; the expectation is derived from now()
+        // so the test holds on any run date (DateTime normalises month
+        // overflow: month -1 → December of the previous year).
+        await notifier.previousMonth();
+        await notifier.previousMonth();
+
+        final target = DateTime(DateTime.now().year, DateTime.now().month - 2);
+        expect(
+          [stateOf().year, stateOf().month],
+          [target.year, target.month],
+          reason:
+              'two previousMonth() steps should land on ${target.year}-'
+              '${target.month}',
+        );
 
         reportCalls.clear();
         await notifier.refresh();
 
-        // Repo hit for the selected month (2026-08), not for now().
-        expect(reportCalls, contains('2026-8'));
+        // Repo hit for the selected month, not for now().
+        expect(reportCalls, contains('${target.year}-${target.month}'));
         final state = stateOf();
-        expect(state.year, 2026);
-        expect(state.month, 8);
+        expect(state.year, target.year);
+        expect(state.month, target.month);
         expect(state.report, isNotNull);
       },
     );
 
-    test('refresh during in-flight load retains value and still applies', () async {
+    test('refresh during in-flight load still starts and applies', () async {
       // Regression (TEST-006b): a concurrent/duplicate load must NOT leave
-      // state stuck in AsyncLoading. copyWithPrevious retains the previous
-      // value during the reload, so refresh() is no longer a no-op — it starts
-      // a new fetch and the pending response still applies.
+      // state stuck in AsyncLoading. refresh() with no value yet falls back to
+      // the current month, so it starts a new fetch and the pending response
+      // still applies.
       final completer = Completer<Result<MonthlyReport, ReportFailure>>();
       when(
         () => mockRepo.getMonthlyReport(
@@ -328,15 +457,14 @@ void main() {
       container.listen(reportControllerProvider, (_, _) {});
       await waitForLoad();
 
-      // First load reached AsyncLoading but retained the seeded value.
+      // First load reached AsyncLoading with no value to retain.
       final loading = container.read(reportControllerProvider);
       expect(loading.isLoading, isTrue);
-      expect(loading.value, isNotNull);
-      expect(loading.value!.report, isNull);
+      expect(loading.hasValue, isFalse);
       expect(reportCalls, hasLength(1));
 
-      // Duplicate load while the fetch is pending: value retained → not a
-      // no-op, a second repository call starts.
+      // Duplicate load while the fetch is pending: a second repository call
+      // starts (the first one becomes stale).
       unawaited(container.read(reportControllerProvider.notifier).refresh());
       await waitForLoad();
       expect(reportCalls, hasLength(2));

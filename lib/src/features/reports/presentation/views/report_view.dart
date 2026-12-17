@@ -51,9 +51,6 @@ class ReportView extends ConsumerWidget {
 
     void showError(Object error) => context.showErrorSnackBar(error.toString());
 
-    // Cascade: lint `cascade_invocations` pide un solo receptor `ref`.
-    // Secciones secundarias se ocultan en error (shrink); el feedback va por
-    // snackbar, igual que el reporte mensual.
     ref
       ..listen<AsyncValue<ReportState>>(reportControllerProvider, (_, state) {
         state.whenOrNull(error: (error, _) => showError(error));
@@ -64,28 +61,28 @@ class ReportView extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Reportes')),
-      body: asyncReport.when(
-        loading: () => const ReportSkeleton(),
-        error: (_, _) => ErrorView(
+      body: switch (asyncReport) {
+        AsyncLoading() => const ReportSkeleton(),
+        AsyncError() => ErrorView(
           message: 'No se pudo cargar el reporte',
           retryLabel: 'Reintentar',
           onRetry: () => ref.invalidate(reportControllerProvider),
         ),
-        data: (reportState) {
-          final report = reportState.report;
-          if (report == null) {
-            final nav = ref.read(navigatorProvider);
-            return EmptyView(
-              title: 'Sin datos este mes',
-              message: 'Registrá gastos para ver tus reportes',
-              actionLabel: 'Registrar gasto',
-              onAction: () => _navigateToExpense(context, nav),
-            );
-          }
-          return ReportContent(
+        AsyncData(:final value)
+            when asyncReport.isLoading && value.report == null =>
+          const ReportSkeleton(),
+        AsyncData(:final value) => switch (value.report) {
+          null => EmptyView(
+            title: 'Sin datos este mes',
+            message: 'Registrá gastos para ver tus reportes',
+            actionLabel: 'Registrar gasto',
+            onAction: () =>
+                _navigateToExpense(context, ref.read(navigatorProvider)),
+          ),
+          final report => ReportContent(
             report: report,
-            insights: reportState.insights,
-            sortedBreakdowns: reportState.sortedBreakdowns,
+            insights: value.insights,
+            sortedBreakdowns: value.sortedBreakdowns,
             onCategoryTap: (breakdown) {
               unawaited(
                 CategoryExpensesSheet.show(
@@ -106,9 +103,9 @@ class ReportView extends ConsumerWidget {
                 ),
               );
             },
-          );
+          ),
         },
-      ),
+      },
     );
   }
 }
