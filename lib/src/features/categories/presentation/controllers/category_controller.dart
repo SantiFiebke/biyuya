@@ -18,9 +18,29 @@ final _log = Logger(printer: PrettyPrinter(methodCount: 0));
 
 @Riverpod()
 class CategoryController extends _$CategoryController with RequestGuard {
+  /// Ventana de undo del borrado diferido. Overridable desde tests.
+  static Duration undoWindow = const Duration(seconds: 6);
+
+  /// Borrados en ventana (id -> timer) y snapshot para restaurar en su índice.
+  final _pendingDeletes = <int, Timer>{};
+  final _pendingSnapshots = <int, ({int index, Category category})>{};
+
   @override
   AsyncValue<List<Category>> build() {
+    // La ventana de undo vive en este notifier: sin keepAlive, una view que
+    // sólo hace `ref.read` lo dispone al desmontarse y cancela el timer del
+    // borrado diferido. keepAlive no bloquea invalidate (logout sigue
+    // reconstruyendo el controller).
+    ref.keepAlive();
     invalidateRequests();
+    ref.onDispose(() {
+      // Un invalidate (logout) sí dispone la instancia: aquí se cancela.
+      for (final timer in _pendingDeletes.values) {
+        timer.cancel();
+      }
+      _pendingDeletes.clear();
+      _pendingSnapshots.clear();
+    });
     unawaited(
       Future.microtask(() async {
         try {
@@ -54,7 +74,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
       }
       if (cached != null && cached.every((c) => c.householdId == householdId)) {
         hasCached = true;
-        state = AsyncData(cached);
+        state = AsyncData(_withoutPending(cached));
       }
     }
     if (!hasCached) {
@@ -65,7 +85,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
       if (!ref.mounted || isStale(token)) {
         return;
       }
-      state = AsyncData(categories);
+      state = AsyncData(_withoutPending(categories));
     } on Object catch (error, stackTrace) {
       if (!ref.mounted || isStale(token)) {
         return;
@@ -113,7 +133,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
     return result.when(
       (category) {
         ref.invalidate(categoriesProvider);
-        state = AsyncData([...previous, category]);
+        state = AsyncData(_withoutPending([...previous, category]));
         return true;
       },
       (failure) {
@@ -152,7 +172,7 @@ class CategoryController extends _$CategoryController with RequestGuard {
         if (index != -1) {
           next[index] = updated;
         }
-        state = AsyncData(next);
+        state = AsyncData(_withoutPending(next));
         return true;
       },
       (failure) {
@@ -191,25 +211,80 @@ class CategoryController extends _$CategoryController with RequestGuard {
     );
   }
 
+  /// Borrado diferido con ventana de undo: oculta la categoría YA y no llama
+  /// al repo hasta que expire [undoWindow]. Devuelve true de inmediato.
   Future<bool> deleteCategory({required int id}) async {
-    final previous = state.value ?? [];
+    if (_pendingDeletes.containsKey(id)) {
+      return true;
+    }
+    final previous = state.value ?? const <Category>[];
+    final index = previous.indexWhere((c) => c.id == id);
+    if (index == -1) {
+      return false;
+    }
 
-    final repository = ref.read(categoryRepositoryProvider);
-
-    final result = await repository.deleteCategory(id: id);
-
-    return result.when(
-      (_) {
-        ref.invalidate(categoriesProvider);
-        state = AsyncData(previous.where((c) => c.id != id).toList());
-        return true;
-      },
-      (failure) {
-        state = AsyncError(failure, StackTrace.current);
-        return false;
-      },
-    );
+    _pendingSnapshots[id] = (index: index, category: previous[index]);
+    state = AsyncData(List.of(previous)..removeAt(index));
+    ref.invalidate(categoriesProvider);
+    _pendingDeletes[id] = Timer(undoWindow, () => unawaited(_commitDelete(id)));
+    return true;
   }
+
+  /// Commit real al expirar la ventana. Si la DB rechaza (ON DELETE RESTRICT
+  /// porque hay movimientos) restaura la fila y no emite AsyncError: la UI
+  /// muestra el snackbar de error.
+  Future<void> _commitDelete(int id) async {
+    // Snapshot fuera del mapa antes de la red: undoDelete durante el commit
+    // en vuelo queda en no-op (no resucita una fila que se está borrando).
+    _pendingDeletes.remove(id);
+    final snapshot = _pendingSnapshots.remove(id);
+
+    final result = await ref
+        .read(categoryRepositoryProvider)
+        .deleteCategory(id: id);
+    if (!ref.mounted) {
+      return;
+    }
+
+    result.when((_) => ref.invalidate(categoriesProvider), (failure) {
+      _restore(snapshot);
+      ref.invalidate(categoriesProvider);
+      _log.w('Category delete failed; restored list', error: failure);
+    });
+  }
+
+  /// Cancela el borrado pendiente y devuelve la categoría a la lista.
+  /// No-op si el id ya no está en la ventana.
+  Future<void> undoDelete(int id) async {
+    final timer = _pendingDeletes.remove(id);
+    final snapshot = _pendingSnapshots.remove(id);
+    if (timer == null && snapshot == null) {
+      return;
+    }
+    timer?.cancel();
+    if (!ref.mounted) {
+      return;
+    }
+    _restore(snapshot);
+    ref.invalidate(categoriesProvider);
+  }
+
+  /// Reinserta la fila en su índice original (no resucita nada si ya está).
+  void _restore(({int index, Category category})? snapshot) {
+    if (snapshot == null) {
+      return;
+    }
+    final next = List.of(state.value ?? const <Category>[]);
+    if (next.any((c) => c.id == snapshot.category.id)) {
+      return;
+    }
+    next.insert(snapshot.index.clamp(0, next.length), snapshot.category);
+    state = AsyncData(next);
+  }
+
+  /// Filtra ids en ventana de borrado para que no reaparezcan al recargar.
+  List<Category> _withoutPending(List<Category> categories) =>
+      categories.where((c) => !_pendingDeletes.containsKey(c.id)).toList();
 
   /// Inserta las categorías de ingreso sugeridas (default) que aún no existen.
   ///
@@ -261,7 +336,9 @@ class CategoryController extends _$CategoryController with RequestGuard {
       // que llamadas consecutivas a la misma instancia sean realmente
       // idempotentes (sin depender de la invalidación asíncrona).
       final existing = state.value ?? const <Category>[];
-      state = AsyncData<List<Category>>([...existing, ...createdCategories]);
+      state = AsyncData<List<Category>>(
+        _withoutPending([...existing, ...createdCategories]),
+      );
       ref.invalidate(categoriesProvider);
     }
 

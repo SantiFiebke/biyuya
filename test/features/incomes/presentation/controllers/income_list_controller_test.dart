@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:multiple_result/multiple_result.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
 import '../../../../helpers/test_helpers.dart';
 
@@ -54,6 +55,20 @@ class ThrowingPendingIncomeStore extends PendingIncomeStore {
 
   @override
   Future<List<Income>> load() async => throw const FormatException('corrupto');
+}
+
+/// Income controller that reports an open undo window for [id], without
+/// scheduling any real timer.
+class PendingDeleteIncomeController extends IncomeController {
+  new(this.id);
+
+  final int id;
+
+  @override
+  AsyncValue<List<Income>> build() => const AsyncData<List<Income>>([]);
+
+  @override
+  Set<int> get pendingDeleteIds => {id};
 }
 
 /// Recorded arguments of one `getIncomesPage` call.
@@ -114,7 +129,10 @@ void main() {
   late ProviderContainer container;
   late ProviderSubscription<IncomeListState> listListener;
 
-  ProviderContainer createContainer({PendingIncomeStore? pendingStore}) {
+  ProviderContainer createContainer({
+    PendingIncomeStore? pendingStore,
+    Override? controllerOverride,
+  }) {
     return ProviderContainer(
       overrides: [
         incomeRepositoryProvider.overrideWithValue(repo),
@@ -129,6 +147,7 @@ void main() {
         ),
         // Static stream: avoids the reconnect retrySync racing assertions.
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
+        ?controllerOverride,
       ],
     );
   }
@@ -412,6 +431,129 @@ void main() {
     );
   });
 
+  group('IncomeListController hideRow', () {
+    test(
+      'hideRow removes the row synchronously without touching filters',
+      () async {
+        serverItems = [income(id: 1), income(id: 2), income(id: 3)];
+        await refreshInto();
+        final notifier = container.read(incomeListControllerProvider.notifier);
+        await notifier.setFilters(
+          categoryId: 9,
+          startDate: DateTime(2025, 7),
+          endDate: DateTime(2025, 7, 31),
+        );
+        await settle();
+        final before = container.read(incomeListControllerProvider);
+
+        notifier.hideRow(2);
+
+        final after = container.read(incomeListControllerProvider);
+        expect(after.items.map((e) => e.id), [1, 3]);
+        expect(after.categoryId, before.categoryId);
+        expect(after.startDate, before.startDate);
+        expect(after.endDate, before.endDate);
+        expect(after.offset, before.offset);
+        expect(after.hasMore, before.hasMore);
+      },
+    );
+
+    test(
+      'restoreRow reinserts the row sorted by date desc, no duplicates',
+      () async {
+        serverItems = [
+          income(id: 1, date: DateTime(2025, 7, 10)),
+          income(id: 2, date: DateTime(2025, 7, 12)),
+        ];
+        await refreshInto();
+
+        container.read(incomeListControllerProvider.notifier).hideRow(2);
+        expect(
+          container.read(incomeListControllerProvider).items.map((e) => e.id),
+          [1],
+        );
+
+        final restored = income(id: 2, date: DateTime(2025, 7, 12));
+        container.read(incomeListControllerProvider.notifier)
+          ..restoreRow(restored)
+          // Idempotente: restaurar el mismo id no lo duplica.
+          ..restoreRow(restored);
+        expect(
+          container.read(incomeListControllerProvider).items.map((e) => e.id),
+          [2, 1],
+        );
+      },
+    );
+
+    test('deleteIncome hides the list row even when state lacks it', () async {
+      serverItems = [income(id: 1), income(id: 2)];
+      await refreshInto();
+      container.listen(incomeControllerProvider, (_, _) {});
+      await settle();
+      expect(container.read(incomeControllerProvider).value, isEmpty);
+
+      final ok = await container
+          .read(incomeControllerProvider.notifier)
+          .deleteIncome(id: 1);
+
+      expect(ok, isTrue);
+      expect(
+        container.read(incomeListControllerProvider).items.map((e) => e.id),
+        [2],
+      );
+    });
+  });
+
+  group('IncomeController preserves list filters', () {
+    test('delete, undo and create keep range/category/offset', () async {
+      serverItems = [income(id: 1), income(id: 2)];
+      final listNotifier = container.read(
+        incomeListControllerProvider.notifier,
+      );
+      await listNotifier.setFilters(
+        categoryId: 9,
+        startDate: DateTime(2025, 7),
+        endDate: DateTime(2025, 7, 31),
+      );
+      await settle();
+
+      container.listen(incomeControllerProvider, (_, _) {});
+      await settle();
+      final incomeNotifier = container.read(incomeControllerProvider.notifier)
+        ..state = AsyncData<List<Income>>([
+          income(id: 1, date: DateTime(2025, 7, 10)),
+        ]);
+
+      void expectFiltersPreserved() {
+        final state = container.read(incomeListControllerProvider);
+        expect(state.categoryId, 9);
+        expect(state.startDate, DateTime(2025, 7));
+        expect(state.endDate, DateTime(2025, 7, 31));
+        expect(calls.last.categoryId, 9);
+        expect(calls.last.startDate, DateTime(2025, 7));
+        expect(calls.last.endDate, DateTime(2025, 7, 31));
+        expect(calls.last.offset, 0);
+      }
+
+      await incomeNotifier.deleteIncome(id: 1);
+      await settle();
+      expectFiltersPreserved();
+
+      await incomeNotifier.undoDelete(1);
+      await settle();
+      expectFiltersPreserved();
+
+      final created = await incomeNotifier.createIncome(
+        amount: 42,
+        date: DateTime(2025, 7, 20),
+        categoryId: 9,
+      );
+      expect(created, isTrue);
+      await settle();
+      expectFiltersPreserved();
+    });
+  });
+
   group('IncomeListController pending outbox', () {
     test('pending incomes are prepended and deduped by clientId', () async {
       final pending = income(
@@ -434,6 +576,28 @@ void main() {
       expect(state.items.first.id, -1);
       expect(state.items.where((e) => e.clientId == 'c1'), hasLength(1));
       expect(state.hasMore, isTrue);
+    });
+
+    test('refresh excludes a row whose undo window is still open', () async {
+      listListener.close();
+      container.dispose();
+      container = createContainer(
+        controllerOverride: incomeControllerProvider.overrideWith(
+          () => PendingDeleteIncomeController(2),
+        ),
+      );
+      listListener = container.listen(incomeListControllerProvider, (_, _) {});
+      final incomeSub = container.listen(incomeControllerProvider, (_, _) {});
+      addTearDown(incomeSub.close);
+      await settle();
+
+      serverItems = [income(id: 1), income(id: 2)];
+
+      final state = await refreshInto();
+
+      // Server still returns row 2 (commit deferred), but the pending id is
+      // filtered so it cannot reappear during the undo window.
+      expect(state.items.map((e) => e.id), [1]);
     });
 
     test(

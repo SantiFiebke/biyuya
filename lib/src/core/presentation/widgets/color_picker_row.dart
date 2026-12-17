@@ -35,9 +35,10 @@ class ColorPickerRow extends StatelessWidget {
       spacing: 12,
       runSpacing: 12,
       children: [
-        for (final color in colors)
+        for (final (index, color) in colors.indexed)
           _ColorCircle(
             color: color,
+            label: 'Color ${index + 1}',
             isSelected: selectedColor == color,
             onTap: () => onSelected(color),
           ),
@@ -49,11 +50,13 @@ class ColorPickerRow extends StatelessWidget {
 class _ColorCircle extends StatelessWidget {
   const new({
     required this.color,
+    required this.label,
     required this.isSelected,
     required this.onTap,
   });
 
   final Color color;
+  final String label;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -65,8 +68,7 @@ class _ColorCircle extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Semantics(
-          label:
-              'Color ${color.toARGB32().toRadixString(16)}${isSelected ? ', seleccionado' : ''}',
+          label: label,
           selected: isSelected,
           button: true,
           child: Container(

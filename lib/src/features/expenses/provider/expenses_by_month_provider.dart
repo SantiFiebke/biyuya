@@ -1,6 +1,7 @@
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/expense_merge.dart';
+import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -33,9 +34,25 @@ Future<List<Expense>> expensesByMonth(
     month: month,
   );
 
-  return result.when<List<Expense>>(
-    (synced) => mergeExpensesByDateDesc(synced, pendingForMonth),
-    // Offline: keep month-scoped outbox entries visible instead of erroring.
-    (_) => pendingForMonth,
+  return _withoutPendingDeletes(
+    ref,
+    result.when<List<Expense>>(
+      (synced) => mergeExpensesByDateDesc(synced, pendingForMonth),
+      // Offline: keep month-scoped outbox entries visible instead of erroring.
+      (_) => pendingForMonth,
+    ),
   );
+}
+
+/// Quita las filas con borrado diferido abierto en [ExpenseController]: sin
+/// esto el mes las re-emitiría mientras corre la ventana de undo.
+List<Expense> _withoutPendingDeletes(Ref ref, List<Expense> expenses) {
+  if (!ref.read(expenseControllerProvider.exists)) {
+    return expenses;
+  }
+  final pending = ref.read(expenseControllerProvider.notifier).pendingDeleteIds;
+  if (pending.isEmpty) {
+    return expenses;
+  }
+  return expenses.where((e) => !pending.contains(e.id)).toList();
 }

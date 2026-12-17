@@ -47,6 +47,12 @@ class FakePendingExpenseStore extends PendingExpenseStore {
   Future<void> clear() async => _items.clear();
 }
 
+/// Real deferred-delete logic with a window short enough to await in tests.
+class ShortUndoExpenseController extends ExpenseController {
+  @override
+  Duration get undoWindow => const Duration(milliseconds: 30);
+}
+
 /// Recorded arguments of one `getExpensesPage` call.
 class PageCall {
   const new({
@@ -103,6 +109,43 @@ void main() {
   late ExpenseFailure? failure;
   late ProviderContainer container;
   late ProviderSubscription<ExpenseListState> listListener;
+
+  ProviderContainer createContainer({
+    ExpenseController Function()? expenseControllerFactory,
+  }) {
+    return ProviderContainer(
+      overrides: [
+        expenseRepositoryProvider.overrideWithValue(repo),
+        reportRepositoryProvider.overrideWithValue(reportRepo),
+        authSessionControllerProvider.overrideWith(
+          FakeAuthSessionController.new,
+        ),
+        pendingExpenseStoreProvider.overrideWithValue(store),
+        // _emitExpenses reads categories for the featured chips.
+        categoryControllerProvider.overrideWithValue(
+          AsyncData([
+            makeCategory(name: 'Food'),
+            makeCategory(id: 2, name: 'Transport'),
+          ]),
+        ),
+        // Static stream: avoids the reconnect retrySync racing assertions.
+        isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
+        if (expenseControllerFactory != null)
+          expenseControllerProvider.overrideWith(expenseControllerFactory),
+      ],
+    );
+  }
+
+  /// Container with the deferred-delete controller on a 30ms window.
+  Future<void> recreateWithShortUndo() async {
+    listListener.close();
+    container.dispose();
+    container = createContainer(
+      expenseControllerFactory: ShortUndoExpenseController.new,
+    );
+    listListener = container.listen(expenseListControllerProvider, (_, _) {});
+    await settle();
+  }
 
   setUp(() async {
     repo = MockExpenseRepository();
@@ -196,25 +239,7 @@ void main() {
       ),
     ).thenAnswer((_) async => Success(makeReport()));
 
-    container = ProviderContainer(
-      overrides: [
-        expenseRepositoryProvider.overrideWithValue(repo),
-        reportRepositoryProvider.overrideWithValue(reportRepo),
-        authSessionControllerProvider.overrideWith(
-          FakeAuthSessionController.new,
-        ),
-        pendingExpenseStoreProvider.overrideWithValue(store),
-        // _emitExpenses reads categories for the featured chips.
-        categoryControllerProvider.overrideWithValue(
-          AsyncData([
-            makeCategory(name: 'Food'),
-            makeCategory(id: 2, name: 'Transport'),
-          ]),
-        ),
-        // Static stream: avoids the reconnect retrySync racing assertions.
-        isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
-      ],
-    );
+    container = createContainer();
 
     // Keep the autoDispose list controller alive across async chains.
     listListener = container.listen(expenseListControllerProvider, (_, _) {});
@@ -564,6 +589,18 @@ void main() {
           });
 
       container.listen(expenseControllerProvider, (_, _) {});
+      // Seed the controller so the row exists to hide: deleteExpense is a no-op
+      // for ids missing from its state and would not refresh the list.
+      container
+          .read(expenseControllerProvider.notifier)
+          .state = AsyncData<List<Expense>>([
+        expense(
+          id: 2,
+          categoryId: 2,
+          userUuid: 'user-1',
+          date: DateTime(2025, 7, 10),
+        ),
+      ]);
       calls.clear();
       final ok = await container
           .read(expenseControllerProvider.notifier)
@@ -585,6 +622,170 @@ void main() {
       expect(call.userUuid, 'user-1');
       expect(call.offset, 0);
       expect(call.limit, ExpenseListController.pageSize);
+    });
+  });
+
+  group('ExpenseListController hide/restore rows', () {
+    test(
+      'hideRow removes the row synchronously without touching filters',
+      () async {
+        serverItems = [expense(id: 1), expense(id: 2), expense(id: 3)];
+        await refreshInto();
+        final notifier = container.read(expenseListControllerProvider.notifier);
+        await notifier.setFilters(
+          categoryId: 1,
+          startDate: DateTime(2025, 7),
+          endDate: DateTime(2025, 7, 31),
+        );
+        await settle();
+        final before = container.read(expenseListControllerProvider);
+
+        notifier.hideRow(2);
+
+        final after = container.read(expenseListControllerProvider);
+        expect(after.items.map((e) => e.id), [1, 3]);
+        expect(after.categoryId, before.categoryId);
+        expect(after.startDate, before.startDate);
+        expect(after.endDate, before.endDate);
+        expect(after.offset, before.offset);
+        expect(after.hasMore, before.hasMore);
+      },
+    );
+
+    test('restoreRow reinserts the row in date-descending order', () async {
+      serverItems = [expense(id: 1), expense(id: 3)];
+      await refreshInto();
+      container
+          .read(expenseListControllerProvider.notifier)
+          .restoreRow(expense(id: 2));
+
+      final state = container.read(expenseListControllerProvider);
+      expect(state.items.map((e) => e.id), [3, 2, 1]);
+    });
+
+    test('deleteExpense without a state row hides it and commits by id after the window', () async {
+      serverItems = [expense(id: 1), expense(id: 2)];
+      await recreateWithShortUndo();
+      await refreshInto();
+      when(() => repo.deleteExpense(id: 1)).thenAnswer((_) async {
+        serverItems.removeWhere((e) => e.id == 1);
+        return const Success(null);
+      });
+      container.listen(expenseControllerProvider, (_, _) {});
+      await settle();
+      expect(
+        container.read(expenseControllerProvider).value,
+        isEmpty,
+        reason: 'month load returns no rows in this fixture',
+      );
+
+      final notifier = container.read(expenseControllerProvider.notifier);
+      final ok = await notifier.deleteExpense(id: 1);
+
+      expect(ok, isTrue);
+      expect(notifier.pendingDeleteIds, {1});
+      expect(
+        container.read(expenseListControllerProvider).items.map((e) => e.id),
+        [2],
+      );
+      verifyNever(() => repo.deleteExpense(id: any(named: 'id')));
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await settle();
+
+      verify(() => repo.deleteExpense(id: 1)).called(1);
+      expect(notifier.pendingDeleteIds, isEmpty);
+      expect(
+        container.read(expenseListControllerProvider).items.map((e) => e.id),
+        [2],
+      );
+    });
+
+    test(
+      'undoDelete without a snapshot cancels the commit and refreshes the row',
+      () async {
+        serverItems = [expense(id: 1), expense(id: 2)];
+        await recreateWithShortUndo();
+        await refreshInto();
+        container.listen(expenseControllerProvider, (_, _) {});
+        await settle();
+
+        final notifier = container.read(expenseControllerProvider.notifier);
+        await notifier.deleteExpense(id: 1);
+        expect(
+          container.read(expenseListControllerProvider).items.map((e) => e.id),
+          [2],
+        );
+
+        notifier.undoDelete(1);
+        await settle();
+
+        expect(notifier.pendingDeleteIds, isEmpty);
+        expect(
+          container.read(expenseListControllerProvider).items.map((e) => e.id),
+          [1, 2],
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        verifyNever(() => repo.deleteExpense(id: any(named: 'id')));
+      },
+    );
+
+    test(
+      'failed commit without a snapshot keeps AsyncData and refreshes the row',
+      () async {
+        serverItems = [expense(id: 1), expense(id: 2)];
+        await recreateWithShortUndo();
+        await refreshInto();
+        when(() => repo.deleteExpense(id: 1)).thenAnswer(
+          (_) async =>
+              const Error<void, ExpenseFailure>(ExpenseFailure('offline')),
+        );
+        container.listen(expenseControllerProvider, (_, _) {});
+        await settle();
+
+        final notifier = container.read(expenseControllerProvider.notifier);
+        await notifier.deleteExpense(id: 1);
+        expect(
+          container.read(expenseListControllerProvider).items.map((e) => e.id),
+          [2],
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await settle();
+
+        verify(() => repo.deleteExpense(id: 1)).called(1);
+        final state = container.read(expenseControllerProvider);
+        expect(state.hasError, isFalse);
+        expect(state.hasValue, isTrue);
+        expect(
+          container.read(expenseListControllerProvider).items.map((e) => e.id),
+          [1, 2],
+        );
+      },
+    );
+  });
+
+  group('ExpenseListController pending delete filtering', () {
+    test('refresh excludes rows with an open undo window', () async {
+      serverItems = [expense(id: 1), expense(id: 2)];
+
+      container.listen(expenseControllerProvider, (_, _) {});
+      await settle();
+      when(() => repo.deleteExpense(id: any(named: 'id')))
+          .thenAnswer((_) async => const Success(null));
+      container.read(expenseControllerProvider.notifier).state =
+          AsyncData<List<Expense>>([expense(id: 1), expense(id: 2)]);
+
+      await container
+          .read(expenseControllerProvider.notifier)
+          .deleteExpense(id: 1);
+
+      final state = await refreshInto();
+
+      // The server still returns row 1 (commit is deferred), but the pending
+      // id is filtered so the row cannot reappear during the undo window.
+      expect(state.items.map((e) => e.id), [2]);
     });
   });
 

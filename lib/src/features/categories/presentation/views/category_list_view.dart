@@ -1,10 +1,12 @@
 import 'dart:async';
 
-import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
+import 'package:biyuya/src/core/presentation/widgets/list_skeleton.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/categories/data/default_categories.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -26,14 +28,14 @@ class CategoryListView extends ConsumerWidget {
       state,
     ) {
       state.whenOrNull(
-        error: (error, _) => context.showErrorSnackBar(error.toString()),
+        error: (error, _) => context.showErrorSnackBar(friendlyError(error)),
       );
     });
 
     return Scaffold(
       appBar: AppBar(title: const Text('Categorías')),
       body: asyncCategories.when(
-        loading: () => const _CategorySkeleton(),
+        loading: () => const Skeletonizer(child: ListSkeleton(itemCount: 6)),
         error: (_, _) => ErrorView(
           message: 'No se pudieron cargar las categorías',
           retryLabel: 'Reintentar',
@@ -66,6 +68,13 @@ class CategoryListView extends ConsumerWidget {
               .map((d) => d.name)
               .toList();
 
+          void onDelete(Category category) =>
+              _deleteCategory(context, ref, category);
+          void onEdit(Category category) => context.push(
+            AppRoute.categoryEdit(category.id.toString()),
+            extra: category,
+          );
+
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
@@ -79,89 +88,21 @@ class CategoryListView extends ConsumerWidget {
                   const SizedBox(height: 8),
                 ],
 
-                // Sección: Gastos
-                if (expenses.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: 16,
-                      top: 16,
-                    ),
-                    child: Text(
-                      'Gastos',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: expenses.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final cat = expenses[index];
-                      return Dismissible(
-                        key: ValueKey(cat.id),
-                        direction: DismissDirection.endToStart,
-                        background: Container(
-                          alignment: AlignmentDirectional.centerEnd,
-                          padding: const EdgeInsetsDirectional.only(end: 20),
-                          color: Theme.of(context).colorScheme.error,
-                          child: Icon(
-                            Icons.delete,
-                            color: Theme.of(context).colorScheme.onError,
-                          ),
-                        ),
-                        confirmDismiss: (_) async {
-                          unawaited(_confirmDelete(context, ref, cat));
-                          return false;
-                        },
-                        child: CategoryTile(
-                          category: cat,
-                          onEdit: () => context.push(
-                            AppRoute.categoryEdit(cat.id.toString()),
-                            extra: cat,
-                          ),
-                          onDelete: () => _confirmDelete(context, ref, cat),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-
-                // Sección: Ingresos
-                if (incomes.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: 16,
-                      top: 16,
-                    ),
-                    child: Text(
-                      'Ingresos',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: incomes.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final cat = incomes[index];
-                      return CategoryTile(
-                        category: cat,
-                        onEdit: () => context.push(
-                          AppRoute.categoryEdit(cat.id.toString()),
-                          extra: cat,
-                        ),
-                        onDelete: () => _confirmDelete(context, ref, cat),
-                      );
-                    },
-                  ),
-                ],
+                _CategorySection(
+                  title: 'Gastos',
+                  categories: expenses,
+                  onEdit: onEdit,
+                  onDelete: onDelete,
+                ),
+                _CategorySection(
+                  title: 'Ingresos',
+                  categories: incomes,
+                  onEdit: onEdit,
+                  onDelete: onDelete,
+                ),
 
                 // Padding final para FAB
-                const SizedBox(height: 72),
+                const SizedBox(height: 96),
               ],
             ),
           );
@@ -175,23 +116,114 @@ class CategoryListView extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Category category,
-  ) async {
-    final confirmed = await showConfirmActionDialog(
-      context: context,
-      title: 'Eliminar categoría',
-      content: '¿Estás segura de que querés eliminar "${category.name}"?',
-      confirmLabel: 'Eliminar',
-      isDestructive: true,
-    );
-    if (confirmed) {
-      await ref
+  /// Borrado directo con undo: oculta la fila ya y ofrece "Deshacer" 6s.
+  void _deleteCategory(BuildContext context, WidgetRef ref, Category category) {
+    final id = category.id;
+    unawaited(
+      ref
           .read(categoryControllerProvider.notifier)
-          .deleteCategory(id: category.id);
+          .deleteCategory(id: id)
+          .catchError((Object error) {
+            if (context.mounted) {
+              context.showErrorSnackBar(friendlyError(error));
+            }
+            return false;
+          }),
+    );
+    context.showUndoSnackBar(
+      'Categoría eliminada',
+      () => unawaited(
+        ref.read(categoryControllerProvider.notifier).undoDelete(id),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sección por tipo (Gastos | Ingresos)
+// ---------------------------------------------------------------------------
+
+class _CategorySection extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.categories,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final String title;
+  final List<Category> categories;
+  final ValueChanged<Category> onEdit;
+  final ValueChanged<Category> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    if (categories.isEmpty) {
+      return const SizedBox.shrink();
     }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: title,
+          padding: const EdgeInsetsDirectional.only(start: 16, top: 16),
+        ),
+        const SizedBox(height: 4),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: categories.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final category = categories[index];
+            return _CategoryRow(
+              category: category,
+              onEdit: () => onEdit(category),
+              onDelete: () => onDelete(category),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Fila descartable: swipe (endToStart) y botón comparten el mismo borrado.
+class _CategoryRow extends StatelessWidget {
+  const new({
+    required this.category,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final Category category;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Dismissible(
+      key: ValueKey(category.id),
+      direction: DismissDirection.endToStart,
+      background: ColoredBox(
+        color: colorScheme.error,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 20),
+            child: Icon(Icons.delete, color: colorScheme.onError),
+          ),
+        ),
+      ),
+      onDismissed: (_) => onDelete(),
+      child: CategoryTile(
+        category: category,
+        onEdit: onEdit,
+        onDelete: onDelete,
+      ),
+    );
   }
 }
 
@@ -231,9 +263,14 @@ class CategoryTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 10,
         children: [
-          IconButton(icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
+          IconButton(
+            tooltip: 'Editar',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: onEdit,
+          ),
           if (onDelete != null)
             IconButton(
+              tooltip: 'Eliminar',
               icon: const Icon(Icons.delete),
               color: Theme.of(context).colorScheme.error,
               onPressed: onDelete,
@@ -297,44 +334,12 @@ class _SuggestedIncomeBanner extends ConsumerWidget {
   }
 
   Future<void> _addSuggestions(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
     final added = await ref
         .read(categoryControllerProvider.notifier)
         .addSuggestedIncomeCategories();
-    if (added > 0) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('$added categorías agregadas')),
-      );
+    if (!context.mounted || added <= 0) {
+      return;
     }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Skeleton
-// ---------------------------------------------------------------------------
-
-class _CategorySkeleton extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    return Skeletonizer(
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        itemCount: 6,
-        itemBuilder: (context, index) => ListTile(
-          leading: const CircleAvatar(radius: 20),
-          title: Container(
-            height: 16,
-            width: 120,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          trailing: const Icon(Icons.edit_outlined),
-        ),
-      ),
-    );
+    context.showSuccessSnackBar('$added categorías agregadas');
   }
 }

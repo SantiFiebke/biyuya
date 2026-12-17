@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import com.sdx.biyuya.R
 import org.json.JSONArray
@@ -23,6 +24,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// shortcut: RemoteViews, not Glance — Glance is the recommended API for new widgets,
+// but migrating needs a new Gradle dependency + full rewrite, deferred for now.
 class ExpenseWidget : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -97,8 +100,7 @@ class ExpenseWidget : AppWidgetProvider() {
 
             // Load today's total from SharedPreferences
             val total = loadDailyTotal(context)
-            val formatted = formatCurrency(total)
-            views.setTextViewText(R.id.widget_amount, formatted)
+            applyDailyTotal(views, context, total)
 
             // Featured category chips (per-instance config: show/hide + count 1..4)
             views.removeAllViews(R.id.widget_category_row)
@@ -157,6 +159,32 @@ class ExpenseWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_add_button, addPi)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        /// Shows the amount when there are expenses today, or the empty state
+        /// ("Sin gastos hoy" + hint) when there is no total. loadDailyTotal already
+        /// returns 0 for a stale date.
+        private fun applyDailyTotal(views: RemoteViews, context: Context, total: Double) {
+            val hasExpenses = total > 0.0
+            if (hasExpenses) {
+                val formatted = formatCurrency(total)
+                views.setTextViewText(R.id.widget_amount, formatted)
+                views.setContentDescription(
+                    R.id.widget_amount,
+                    context.getString(R.string.widget_amount_content_description, formatted)
+                )
+            }
+            val amountVisibility = if (hasExpenses) View.VISIBLE else View.GONE
+            val emptyVisibility = if (hasExpenses) View.GONE else View.VISIBLE
+            views.setViewVisibility(R.id.widget_amount, amountVisibility)
+            views.setViewVisibility(R.id.widget_empty_title, emptyVisibility)
+            views.setViewVisibility(R.id.widget_empty_hint, emptyVisibility)
+            if (!hasExpenses) {
+                views.setContentDescription(
+                    R.id.widget_empty_title,
+                    context.getString(R.string.widget_empty_content_description)
+                )
+            }
         }
 
         private fun loadFeaturedCategories(context: Context, limit: Int): List<FeaturedCategory> {

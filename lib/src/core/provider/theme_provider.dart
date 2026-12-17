@@ -4,33 +4,47 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 part 'theme_provider.g.dart';
 
-const _themeKey = 'theme_mode';
+/// Clave única de persistencia del tema (la usa también el bootstrap).
+const String themeModePrefsKey = 'theme_mode';
+
+/// Lee el [ThemeMode] persistido; cae a [ThemeMode.system] si falta o es
+/// inválido.
+ThemeMode themeModeFromPrefs(SharedPreferences prefs) {
+  final index = prefs.getInt(themeModePrefsKey);
+  if (index == null || index < 0 || index >= ThemeMode.values.length) {
+    return ThemeMode.system;
+  }
+  return ThemeMode.values[index];
+}
 
 @Riverpod(keepAlive: true)
 class ThemeNotifier extends _$ThemeNotifier {
   @override
   ThemeMode build() {
-    // Default to light — do not follow device theme
-    return ThemeMode.light;
+    // Default to system — follow device theme until the user picks one.
+    return ThemeMode.system;
   }
 
-  Future<void> loadSaved() async {
+  Future<void> setMode(ThemeMode mode) async {
+    state = mode;
     final prefs = await SharedPreferences.getInstance();
-    final index = prefs.getInt(_themeKey);
-    if (index != null && index < ThemeMode.values.length) {
-      state = ThemeMode.values[index];
-    }
+    await prefs.setInt(themeModePrefsKey, mode.index);
   }
 
+  /// Flips the effective brightness: system follows the platform, then
+  /// light <-> dark explicitly.
   Future<void> toggle() async {
-    state = state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_themeKey, state.index);
+    final systemIsDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+    final isDark =
+        state == ThemeMode.dark || (state == ThemeMode.system && systemIsDark);
+    await setMode(isDark ? ThemeMode.light : ThemeMode.dark);
   }
 
   Future<void> reset() async {
-    state = ThemeMode.light;
+    state = ThemeMode.system;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_themeKey);
+    await prefs.remove(themeModePrefsKey);
   }
 }

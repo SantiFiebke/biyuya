@@ -5,12 +5,14 @@ import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_c
 import 'package:biyuya/src/features/expenses/data/local/pending_expense_store.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
+import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:biyuya/src/features/expenses/provider/expenses_by_month_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multiple_result/multiple_result.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
 import '../../../helpers/test_helpers.dart';
 
@@ -50,6 +52,19 @@ class FakePendingExpenseStore extends PendingExpenseStore {
 
   @override
   Future<List<Expense>> load() async => List.of(_items);
+}
+
+/// Reports an open deferred delete for [id] without scheduling timers.
+class PendingDeleteExpenseController extends ExpenseController {
+  new(this.id);
+
+  final int id;
+
+  @override
+  AsyncValue<List<Expense>> build() => const AsyncData<List<Expense>>([]);
+
+  @override
+  Set<int> get pendingDeleteIds => {id};
 }
 
 Expense _expense({
@@ -98,6 +113,7 @@ void main() {
     required FakeExpenseRepository repo,
     required FakePendingExpenseStore store,
     bool signedIn = true,
+    Override? controllerOverride,
   }) {
     final container = ProviderContainer(
       overrides: [
@@ -108,6 +124,7 @@ void main() {
               ? FakeAuthSessionController.new
               : FakeNullAuthSessionController.new,
         ),
+        ?controllerOverride,
       ],
     );
     addTearDown(container.dispose);
@@ -153,6 +170,27 @@ void main() {
         expect(repo.calls.last, (householdId: 1, year: 2026, month: 9));
       },
     );
+
+    test('filters rows with an open deferred delete', () async {
+      final repo = FakeExpenseRepository([augSyncedOld, augSyncedNew]);
+      final store = FakePendingExpenseStore(const []);
+      final container = makeContainer(
+        repo: repo,
+        store: store,
+        controllerOverride: expenseControllerProvider.overrideWith(
+          () => PendingDeleteExpenseController(1),
+        ),
+      );
+      // Build the controller so the provider exists and reports the pending id.
+      // ignore: cascade_invocations — read must complete before awaiting month.
+      container.read(expenseControllerProvider);
+
+      final rows = await container.read(
+        expensesByMonthProvider(year: 2026, month: 8).future,
+      );
+
+      expect(rows.map((e) => e.id), [2]);
+    });
 
     test('returns empty list without session and skips repository', () async {
       final repo = FakeExpenseRepository([augSyncedOld, sepSynced]);

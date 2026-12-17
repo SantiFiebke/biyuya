@@ -4,6 +4,8 @@ import 'package:biyuya/src/core/config/legal_config.dart';
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
+import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/core/provider/theme_provider.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
@@ -29,19 +31,21 @@ class ProfileView extends ConsumerWidget {
       appBar: AppBar(title: const Text('Perfil')),
       body: session.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => const ErrorView(
+        error: (error, _) => ErrorView(
           title: 'Error de sesión',
-          message: 'No se pudo cargar la información del perfil',
+          message: friendlyError(error),
+          retryLabel: 'Reintentar',
+          onRetry: () => ref.invalidate(authSessionControllerProvider),
         ),
-        data: (userProfile) {
-          if (userProfile == null) {
-            return const Center(child: Text('No hay sesión activa'));
-          }
-          return ProfileContent(
-            userProfile: userProfile,
-            householdName: householdName,
-          );
-        },
+        data: (userProfile) => userProfile == null
+            ? const EmptyView(
+                title: 'No hay sesión activa',
+                message: 'Iniciá sesión para ver tu perfil y tus preferencias',
+              )
+            : ProfileContent(
+                userProfile: userProfile,
+                householdName: householdName,
+              ),
       ),
     );
   }
@@ -159,7 +163,7 @@ class _HouseholdInfoCard extends StatelessWidget {
                 Expanded(
                   child: householdName.when(
                     loading: () => const Text('Cargando...'),
-                    error: (_, _) => const Text('Error al cargar'),
+                    error: (error, _) => Text(friendlyError(error)),
                     data: (data) => Text(
                       data?.name ?? 'Sin nombre',
                       style: Theme.of(context).textTheme.bodyLarge,
@@ -193,20 +197,7 @@ class _MenuItems extends ConsumerWidget {
             },
           ),
           const Divider(height: 1),
-          SwitchListTile(
-            secondary: const Icon(Icons.dark_mode_outlined),
-            title: const Text('Modo oscuro'),
-            subtitle: const Text('Cambiar tema de la app'),
-            value: ref.watch(themeProvider).isDark,
-            onChanged: (v) {
-              final notifier = ref.read(themeProvider.notifier);
-              unawaited(
-                notifier.toggle().catchError((Object e, StackTrace s) {
-                  // Theme toggle failure — unlikely but structurally safe.
-                }),
-              );
-            },
-          ),
+          const _ThemeSelector(),
           const Divider(height: 1),
           SwitchListTile(
             secondary: const Icon(Icons.handshake_outlined),
@@ -252,6 +243,67 @@ class _MenuItems extends ConsumerWidget {
               context,
               ref,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selector de tema: sistema (default), claro u oscuro.
+class _ThemeSelector extends ConsumerWidget {
+  const new();
+
+  static String _description(ThemeMode mode) => switch (mode) {
+    ThemeMode.system => 'Sistema: sigue el tema del dispositivo',
+    ThemeMode.light => 'Claro: siempre con tema claro',
+    ThemeMode.dark => 'Oscuro: siempre con tema oscuro',
+  };
+
+  void _setMode(WidgetRef ref, ThemeMode mode) {
+    unawaited(
+      ref.read(themeProvider.notifier).setMode(mode).catchError((
+        Object e,
+        StackTrace s,
+      ) {
+        // Solo falla la persistencia local: el modo ya cambió en memoria.
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final mode = ref.watch(themeProvider);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.brightness_6_outlined),
+              const SizedBox(width: 16),
+              Expanded(child: Text('Tema', style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _description(mode),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<ThemeMode>(
+            segments: const [
+              ButtonSegment(value: ThemeMode.system, label: Text('Sistema')),
+              ButtonSegment(value: ThemeMode.light, label: Text('Claro')),
+              ButtonSegment(value: ThemeMode.dark, label: Text('Oscuro')),
+            ],
+            selected: {mode},
+            onSelectionChanged: (selection) => _setMode(ref, selection.first),
           ),
         ],
       ),
@@ -390,7 +442,8 @@ class _HouseholdActionsCard extends ConsumerWidget {
                 }
                 result.when(
                   (_) => context.showSuccessSnackBar('Hogar eliminado'),
-                  (failure) => context.showErrorSnackBar(failure.message),
+                  (failure) =>
+                      context.showErrorSnackBar(friendlyError(failure)),
                 );
               },
             )
@@ -422,7 +475,8 @@ class _HouseholdActionsCard extends ConsumerWidget {
                 }
                 result.when(
                   (_) => context.showSuccessSnackBar('Saliste del hogar'),
-                  (failure) => context.showErrorSnackBar(failure.message),
+                  (failure) =>
+                      context.showErrorSnackBar(friendlyError(failure)),
                 );
               },
             ),
@@ -465,7 +519,7 @@ class _DeleteAccountTile extends ConsumerWidget {
           }
           result.when((_) {
             ref.read(navigatorProvider).go(AppRoute.login.path);
-          }, (failure) => context.showErrorSnackBar(failure.message));
+          }, (failure) => context.showErrorSnackBar(friendlyError(failure)));
         },
       ),
     );
@@ -561,7 +615,7 @@ class _LogoutButton extends ConsumerWidget {
         final confirmed = await showConfirmActionDialog(
           context: context,
           title: 'Cerrar sesión',
-          content: '¿Estás seguro de que querés cerrar sesión?',
+          content: '¿Seguro que querés cerrar sesión?',
           confirmLabel: 'Cerrar sesión',
           isDestructive: true,
         );
@@ -573,7 +627,7 @@ class _LogoutButton extends ConsumerWidget {
           await ref.read(authSessionControllerProvider.notifier).signOut();
         } on Exception catch (e) {
           if (context.mounted) {
-            context.showErrorSnackBar(e.toString());
+            context.showErrorSnackBar(friendlyError(e));
           }
         }
       },

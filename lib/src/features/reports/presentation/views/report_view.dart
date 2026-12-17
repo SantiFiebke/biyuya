@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
 import 'package:biyuya/src/features/reports/domain/entities/monthly_report.dart';
@@ -49,7 +51,8 @@ class ReportView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncReport = ref.watch(reportControllerProvider);
 
-    void showError(Object error) => context.showErrorSnackBar(error.toString());
+    void showError(Object error) =>
+        context.showErrorSnackBar(friendlyError(error));
 
     ref
       ..listen<AsyncValue<ReportState>>(reportControllerProvider, (_, state) {
@@ -153,11 +156,7 @@ class ReportContent extends StatelessWidget {
             variation: report.variation,
           ),
           const SizedBox(height: 24),
-          Text(
-            'Desglose por categoría',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
+          const SectionHeader(title: 'Desglose por categoría'),
           const SizedBox(height: 12),
           if (sortedBreakdowns.isEmpty)
             const EmptyView(
@@ -234,6 +233,7 @@ class MonthNavigator extends ConsumerWidget {
       children: [
         IconButton(
           icon: const Icon(Icons.chevron_left),
+          tooltip: 'Mes anterior',
           onPressed: controller.previousMonth,
         ),
         Text(
@@ -245,6 +245,7 @@ class MonthNavigator extends ConsumerWidget {
         ),
         IconButton(
           icon: const Icon(Icons.chevron_right),
+          tooltip: 'Mes siguiente',
           onPressed: controller.canGoNext ? controller.nextMonth : null,
         ),
       ],
@@ -399,14 +400,7 @@ class ReportSkeleton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Icon(Icons.chevron_left),
-                Container(
-                  width: 200,
-                  height: 28,
-                  // decoration: BoxDecoration(
-                  //   borderRadius: BorderRadius.circular(8),
-                  // ),
-                  color: Colors.grey,
-                ),
+                Container(width: 200, height: 28, color: Colors.grey),
                 const Icon(Icons.chevron_right),
               ],
             ),

@@ -1,9 +1,11 @@
 import 'dart:async';
 
-import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
+import 'package:biyuya/src/core/presentation/widgets/list_skeleton.dart';
+import 'package:biyuya/src/core/presentation/widgets/retry_sync_bar.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
@@ -11,7 +13,6 @@ import 'package:biyuya/src/features/incomes/presentation/controllers/income_cont
 import 'package:biyuya/src/features/incomes/presentation/controllers/income_list_controller.dart';
 import 'package:biyuya/src/features/incomes/presentation/widgets/income_category_filter_sheet.dart';
 import 'package:biyuya/src/features/incomes/presentation/widgets/income_list_tile.dart';
-import 'package:biyuya/src/features/incomes/presentation/widgets/month_filter_sheet.dart';
 import 'package:biyuya/src/navigation/domain/service/navigator_service.dart';
 import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented.dart';
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
@@ -126,34 +127,37 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
     );
   }
 
-  void _onMonthSelected(DateTime firstDay) {
-    final endDate = DateTime(firstDay.year, firstDay.month + 1, 0, 23, 59, 59);
+  // Mismo seam void para el date range picker.
+  void _openDateFilter() {
     unawaited(
-      ref
-          .read(incomeListControllerProvider.notifier)
-          .setFilters(startDate: firstDay, endDate: endDate),
-    );
-  }
-
-  void _openMonthFilter() {
-    unawaited(
-      _showMonthFilter().catchError((Object e, StackTrace s) {
-        debugPrint('Failed to open month filter: $e\n$s');
+      _showDateRangePicker().catchError((Object e, StackTrace s) {
+        debugPrint('Failed to open date range picker: $e\n$s');
       }),
     );
   }
 
-  Future<void> _showMonthFilter() {
-    return showMonthFilterSheet(
-      context,
-      selectedStartDate: ref.read(incomeListControllerProvider).startDate,
-      onSelected: _onMonthSelected,
-      onClear: () => unawaited(
-        ref
-            .read(incomeListControllerProvider.notifier)
-            .setFilters(clearDates: true),
-      ),
+  Future<void> _showDateRangePicker() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      locale: const Locale('es', 'AR'),
     );
+    if (picked == null || !mounted) {
+      return;
+    }
+    // `lte` es inclusivo: cerrar el rango al final del día elegido.
+    final endDate = DateTime(
+      picked.end.year,
+      picked.end.month,
+      picked.end.day,
+      23,
+      59,
+      59,
+    );
+    await ref
+        .read(incomeListControllerProvider.notifier)
+        .setFilters(startDate: picked.start, endDate: endDate);
   }
 
   Future<void> _retrySync() async {
@@ -164,28 +168,33 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
     await _refresh();
   }
 
-  Future<void> _confirmDelete(Income income) async {
-    final confirmed = await showConfirmActionDialog(
-      context: context,
-      title: 'Eliminar ingreso',
-      content:
-          '¿Estás segura de que querés eliminar este ingreso de \$${income.amount.toStringAsFixed(2)}?',
-      confirmLabel: 'Eliminar',
-      isDestructive: true,
-    );
-    if (!confirmed) {
-      return;
-    }
+  /// Borrado diferido: la fila se oculta ya y el commit real ocurre a los 6s;
+  /// el snackbar ofrece deshacer mientras tanto.
+  void _deleteIncome(Income income) {
+    unawaited(_runDelete(income));
+  }
+
+  Future<void> _runDelete(Income income) async {
     final ok = await ref
         .read(incomeControllerProvider.notifier)
         .deleteIncome(id: income.id);
-    if (!ok) {
+    if (!ok || !mounted) {
       return;
     }
-    await _refresh();
-    if (mounted) {
-      context.showSuccessSnackBar('Ingreso eliminado');
-    }
+    context.showUndoSnackBar(
+      'Ingreso eliminado',
+      // Relee el provider al tocar Deshacer: el notifier capturado antes del
+      // snackbar puede pertenecer a un elemento ya descartado (autoDispose) y
+      // `undoDelete` tiraría UnmountedRefException.
+      () {
+        if (!mounted) {
+          return;
+        }
+        unawaited(
+          ref.read(incomeControllerProvider.notifier).undoDelete(income.id),
+        );
+      },
+    );
   }
 
   void _openDetail(Income income) {
@@ -204,7 +213,7 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
     ref.listen(incomeListControllerProvider, (previous, next) {
       final error = next.error;
       if (error != null && error != previous?.error) {
-        context.showErrorSnackBar(error.toString());
+        context.showErrorSnackBar(friendlyError(error));
       }
     });
 
@@ -224,15 +233,15 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
           // 1. Filter bar (chips espejo de los filtros server-side)
           _IncomeFilterBar(
             hasCategoryFilter: listState.categoryId != null,
-            hasMonthFilter: listState.startDate != null,
+            hasDateFilter: listState.startDate != null,
             hasActiveFilters: hasActiveFilters,
             onCategoryTap: _openCategoryFilter,
-            onMonthTap: _openMonthFilter,
+            onDateTap: _openDateFilter,
             onClear: _clearFilters,
           ),
 
           // 2. Retry sync (only when there is something pending)
-          if (hasPending) _RetryBar(onRetry: () => unawaited(_retrySync())),
+          if (hasPending) RetrySyncBar(onRetry: () => unawaited(_retrySync())),
 
           // 3. List / empty / error, con pull-to-refresh
           _IncomeListArea(
@@ -246,7 +255,7 @@ class _IncomeListViewState extends ConsumerState<IncomeListView> {
             isLoadingMore: listState.isLoadingMore,
             navigator: ref.read(navigatorProvider),
             onTap: _openDetail,
-            onDelete: (income) => unawaited(_confirmDelete(income)),
+            onDelete: _deleteIncome,
           ),
         ],
       ),
@@ -310,7 +319,7 @@ class _IncomeListArea extends StatelessWidget {
                 onAction: () => navigator.push(AppRoute.incomeNew.path),
               )
             : isLoading
-            ? const _IncomeSkeleton()
+            ? const Skeletonizer(child: ListSkeleton(itemCount: 6))
             : _IncomeListBody(
                 incomes: incomes,
                 categories: categories,
@@ -345,44 +354,22 @@ class _FABView extends StatelessWidget {
   }
 }
 
-/// Retry-sync button aligned right, shown only when pending sync exists.
-class _RetryBar extends StatelessWidget {
-  const new({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
-        child: TextButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(Icons.sync, size: 16),
-          label: const Text('Reintentar sync'),
-        ),
-      ),
-    );
-  }
-}
-
-/// Chips de filtro: categoría + mes + limpiar (sin chip de miembro).
+/// Chips de filtro: categoría + rango de fechas + limpiar (sin miembro).
 class _IncomeFilterBar extends StatelessWidget {
   const new({
     required this.hasCategoryFilter,
-    required this.hasMonthFilter,
+    required this.hasDateFilter,
     required this.hasActiveFilters,
     required this.onCategoryTap,
-    required this.onMonthTap,
+    required this.onDateTap,
     required this.onClear,
   });
 
   final bool hasCategoryFilter;
-  final bool hasMonthFilter;
+  final bool hasDateFilter;
   final bool hasActiveFilters;
   final VoidCallback onCategoryTap;
-  final VoidCallback onMonthTap;
+  final VoidCallback onDateTap;
   final VoidCallback onClear;
 
   @override
@@ -405,12 +392,12 @@ class _IncomeFilterBar extends StatelessWidget {
             },
           ),
           _FilterChipItem(
-            label: 'Mes',
-            icon: Icons.calendar_month_outlined,
-            selected: hasMonthFilter,
+            label: 'Fecha',
+            icon: Icons.date_range_outlined,
+            selected: hasDateFilter,
             onTap: () async {
               await HapticFeedback.selectionClick();
-              onMonthTap();
+              onDateTap();
             },
           ),
           if (hasActiveFilters)
@@ -476,7 +463,6 @@ class _FilterChipItem extends StatelessWidget {
         color: selected ? scheme.primaryContainer : scheme.outlineVariant,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      visualDensity: VisualDensity.compact,
       onSelected: (_) => onTap(),
     );
   }
@@ -508,7 +494,8 @@ class _IncomeListBody extends StatelessWidget {
       controller: scrollController,
       // Siempre scrolleable: pull-to-refresh aunque quepa en pantalla.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      // 96 de padding inferior: el FAB no tapa el último tile.
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 96),
       itemCount: incomes.length + (isLoadingMore ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
@@ -532,47 +519,6 @@ class _IncomeListBody extends StatelessWidget {
           onDelete: () => onDelete(income),
         );
       },
-    );
-  }
-}
-
-class _IncomeSkeleton extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    return Skeletonizer(
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        itemCount: 6,
-        itemBuilder: (context, index) => ListTile(
-          leading: const CircleAvatar(radius: 20),
-          title: Container(
-            height: 16,
-            width: 120,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          subtitle: Container(
-            height: 12,
-            width: 80,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          trailing: Container(
-            height: 16,
-            width: 60,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

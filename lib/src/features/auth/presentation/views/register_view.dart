@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/config/legal_config.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_form_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,9 +71,9 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
     final isLoading = authFormState.isLoading;
 
     ref.listen<AsyncValue<void>>(authFormControllerProvider, (previous, next) {
-      if (next.hasError && !next.isLoading) {
-        final error = next.error;
-        context.showErrorSnackBar(error.toString());
+      final error = next.error;
+      if (error != null && !next.isLoading) {
+        context.showErrorSnackBar(friendlyError(error));
       }
     });
 
@@ -81,6 +82,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Volver',
           icon: const Icon(Icons.arrow_back),
           onPressed: isLoading ? null : () => context.pop(),
         ),
@@ -95,7 +97,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Crear Cuenta',
+                    'Crear cuenta',
                     style: Theme.of(context).textTheme.headlineMedium
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
@@ -132,6 +134,7 @@ class _RegisterViewState extends ConsumerState<RegisterView> {
                     showPassword: showPassword,
                     onToggleShow: () =>
                         setState(() => showPassword = !showPassword),
+                    onSubmitted: _submit,
                   ),
                   const SizedBox(height: 28),
 
@@ -185,6 +188,8 @@ class NameField extends StatelessWidget {
             prefixIcon: Icon(Icons.person_outline),
           ),
           textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.givenName],
           maxLength: FormValidators.nameMaxLength,
           enabled: !isLoading,
           validator: FormValidators.name,
@@ -214,6 +219,8 @@ class LastNameField extends StatelessWidget {
             prefixIcon: Icon(Icons.badge_outlined),
           ),
           textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.familyName],
           maxLength: FormValidators.nameMaxLength,
           enabled: !isLoading,
           validator: FormValidators.name,
@@ -243,6 +250,8 @@ class EmailField extends StatelessWidget {
             prefixIcon: Icon(Icons.email_outlined),
           ),
           keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.email],
           enabled: !isLoading,
           validator: FormValidators.email,
         ),
@@ -278,6 +287,9 @@ class PasswordField extends StatelessWidget {
             labelText: 'Contraseña',
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: IconButton(
+              tooltip: showPassword
+                  ? 'Ocultar contraseña'
+                  : 'Mostrar contraseña',
               icon: showPassword
                   ? const Icon(Icons.visibility)
                   : const Icon(Icons.visibility_off),
@@ -285,6 +297,8 @@ class PasswordField extends StatelessWidget {
             ),
           ),
           obscureText: !showPassword,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.newPassword],
           enabled: !isLoading,
           validator: FormValidators.password,
         ),
@@ -302,6 +316,7 @@ class ConfirmPasswordField extends StatelessWidget {
     required this.isLoading,
     required this.showPassword,
     required this.onToggleShow,
+    required this.onSubmitted,
     super.key,
   });
 
@@ -310,6 +325,7 @@ class ConfirmPasswordField extends StatelessWidget {
   final bool isLoading;
   final bool showPassword;
   final VoidCallback onToggleShow;
+  final VoidCallback onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -322,6 +338,9 @@ class ConfirmPasswordField extends StatelessWidget {
             labelText: 'Confirmar Contraseña',
             prefixIcon: const Icon(Icons.lock_clock_outlined),
             suffixIcon: IconButton(
+              tooltip: showPassword
+                  ? 'Ocultar contraseña'
+                  : 'Mostrar contraseña',
               icon: showPassword
                   ? const Icon(Icons.visibility)
                   : const Icon(Icons.visibility_off),
@@ -329,6 +348,13 @@ class ConfirmPasswordField extends StatelessWidget {
             ),
           ),
           obscureText: !showPassword,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.newPassword],
+          onFieldSubmitted: (_) {
+            if (!isLoading) {
+              onSubmitted();
+            }
+          },
           enabled: !isLoading,
           validator: (v) => FormValidators.confirmPassword(v, passwordText),
         ),

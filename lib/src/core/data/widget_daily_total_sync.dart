@@ -14,6 +14,7 @@ class WidgetDailyTotalSync {
   static const _keyTotal = 'widget_daily_total';
   static const _keyDate = 'widget_daily_date';
   static const _keyFeatured = 'widget_featured_categories';
+  // Must match MainActivity.WIDGET_CHANNEL (Kotlin) — keep both in sync by hand.
   static const _channel = MethodChannel('biyuya/widget');
 
   /// Fallback color used when a category has no color assigned.
@@ -73,11 +74,16 @@ class WidgetDailyTotalSync {
     }
   }
 
+  /// Best-effort widget repaint: a missing/failing native channel must never
+  /// break the Dart sync flow. MethodChannel (not Pigeon) because there is a
+  /// single fire-and-forget method, still the documented option in Flutter 3.50.
   static Future<void> _refreshWidget() async {
     try {
       await _channel.invokeMethod<void>('refresh');
-    } on Exception catch (e) {
-      _log.d('Widget refresh skipped: $e');
+    } on PlatformException catch (e) {
+      _log.w('Widget refresh failed (best-effort): ${e.message}');
+    } on MissingPluginException catch (e) {
+      _log.d('Widget refresh unavailable: $e');
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Default icon choices offered when creating or editing a category or a goal.
@@ -58,6 +60,7 @@ class IconPickerGrid extends StatefulWidget {
 class _IconPickerGridState extends State<IconPickerGrid> {
   static const int _perPage = 8; // 2 filas × 4 columnas
   static const double _spacing = 8;
+  static const double _minTarget = 48;
 
   late final PageController _pageController;
   int _page = 0;
@@ -96,7 +99,12 @@ class _IconPickerGridState extends State<IconPickerGrid> {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final tile = (constraints.maxWidth - 3 * _spacing) / 4;
+            // shortcut: la grilla mantiene 4 columnas; en anchos <200dp la celda
+            // queda más angosta que 48dp (alto sí se fuerza a ≥48).
+            final tile = math.max(
+              (constraints.maxWidth - 3 * _spacing) / 4,
+              _minTarget,
+            );
             final pageHeight = tile * 2 + _spacing;
             return SizedBox(
               height: pageHeight,
@@ -111,18 +119,19 @@ class _IconPickerGridState extends State<IconPickerGrid> {
                   return GridView.builder(
                     physics: const NeverScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 4,
-                          mainAxisSpacing: _spacing,
-                          crossAxisSpacing: _spacing,
-                        ),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisExtent: tile,
+                      mainAxisSpacing: _spacing,
+                      crossAxisSpacing: _spacing,
+                    ),
                     itemCount: pageIcons.length,
                     itemBuilder: (context, index) {
                       final icon = pageIcons[index];
                       final isSelected = widget.selectedIcon == icon;
                       return _IconTile(
                         icon: icon,
+                        position: start + index + 1,
                         isSelected: isSelected,
                         onTap: () =>
                             widget.onIconSelected(isSelected ? null : icon),
@@ -164,11 +173,13 @@ class _IconPickerGridState extends State<IconPickerGrid> {
 class _IconTile extends StatelessWidget {
   const new({
     required this.icon,
+    required this.position,
     required this.isSelected,
     required this.onTap,
   });
 
   final IconData icon;
+  final int position;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -177,7 +188,8 @@ class _IconTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: 'ícono',
+      selected: isSelected,
+      label: 'Ícono $position',
       child: Material(
         color: Colors.transparent,
         child: InkWell(

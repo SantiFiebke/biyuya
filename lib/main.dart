@@ -67,11 +67,7 @@ Future<void> main() async {
     supabaseClientFuture,
   ).wait;
 
-  final themeIndex = prefs.getInt('theme_mode');
-  var savedTheme = ThemeMode.light;
-  if (themeIndex != null && themeIndex < ThemeMode.values.length) {
-    savedTheme = ThemeMode.values[themeIndex];
-  }
+  final savedTheme = themeModeFromPrefs(prefs);
 
   runApp(
     ProviderScope(
@@ -188,15 +184,15 @@ class _MyAppState extends ConsumerState<MyApp> {
       debugShowCheckedModeBanner: false,
       theme: theme.light(),
       darkTheme: theme.dark(),
-      themeMode: themeMode.isDark ? ThemeMode.dark : ThemeMode.light,
+      themeMode: themeMode,
       routerConfig: ref.watch(routerProvider),
       localizationsDelegates: const [
         ...GlobalCupertinoLocalizations.delegates,
         ...GlobalMaterialLocalizations.delegates,
         GlobalWidgetsLocalizations.delegate,
       ],
-      supportedLocales: const [Locale('es', 'ES')],
-      locale: const Locale('es', 'ES'),
+      supportedLocales: const [Locale('es', 'AR')],
+      locale: const Locale('es', 'AR'),
     );
   }
 }

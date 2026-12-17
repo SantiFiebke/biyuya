@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -267,6 +268,42 @@ void main() {
       final once = apply('1500').text;
       expect(apply(once).text, once);
       expect(once, '1.500');
+    });
+
+    TextEditingValue edit({
+      required String old,
+      required int caret,
+      required String text,
+      required int newCaret,
+    }) => formatter.formatEditUpdate(
+      TextEditingValue(
+        text: old,
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: newCaret),
+      ),
+    );
+
+    test('typing at the end keeps caret at the end', () {
+      final result = edit(old: '1.000', caret: 5, text: '1.0005', newCaret: 6);
+      expect(result.text, '10.005');
+      expect(result.selection.baseOffset, result.text.length);
+    });
+
+    test('inserting a digit in the middle keeps caret after it', () {
+      // '1.234' → caret entre '1.' y '234'; se tipea '9'.
+      final result = edit(old: '1.234', caret: 2, text: '1.9234', newCaret: 3);
+      expect(result.text, '19.234');
+      expect(result.selection.baseOffset, 2);
+    });
+
+    test('deleting a middle digit keeps caret in place', () {
+      // '12.345' → se borra el '3' (índice 3).
+      final result = edit(old: '12.345', caret: 4, text: '12.45', newCaret: 3);
+      expect(result.text, '1.245');
+      expect(result.selection.baseOffset, 3);
     });
   });
 }

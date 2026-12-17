@@ -22,6 +22,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -457,4 +458,43 @@ class FakeNavigator implements NavigatorBase {
 
   @override
   void replace(String location, {Object? extra}) => replaced.add(location);
+}
+
+// ---------------------------------------------------------------------------
+// Date picker helper
+// ---------------------------------------------------------------------------
+
+/// Picks the previous day in the already-open Material date picker and
+/// confirms it, returning the chosen date.
+///
+/// On the 1st of the month the picker moves back one month first, so tests
+/// never depend on the day the suite runs on.
+Future<DateTime> pickPreviousDayInDatePicker(WidgetTester tester) async {
+  final now = DateTime.now();
+  final target = now.day == 1
+      ? DateTime(now.year, now.month - 1, 15)
+      : DateTime(now.year, now.month, now.day - 1);
+
+  if (target.month != now.month || target.year != now.year) {
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+  }
+
+  final dayCell = find.descendant(
+    of: find.byType(CalendarDatePicker),
+    matching: find.text('${target.day}'),
+  );
+  expect(dayCell, findsOneWidget);
+  await tester.tap(dayCell);
+  await tester.pumpAndSettle();
+
+  // Confirm label varies with Flutter version casing ('ACEPTAR'/'Aceptar').
+  final confirm = find.byWidgetPredicate(
+    (widget) => widget is Text && widget.data?.toUpperCase() == 'ACEPTAR',
+  );
+  expect(confirm, findsOneWidget);
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
+
+  return target;
 }

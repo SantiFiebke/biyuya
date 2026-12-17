@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2D6A4F</color>
+
+    <!-- Widget palette (light). Night overrides live in values-night/colors.xml. -->
+    <color name="widget_surface">#F4FBF6</color>
+    <color name="widget_amount_text">#10231A</color>
+    <color name="widget_label_text">#1B5E20</color>
+    <color name="widget_muted_text">#33513F</color>
+
+    <!-- Widget button: same green in both themes, white text passes AA (5.1:1). -->
+    <color name="widget_button_surface">#2E7D32</color>
+    <color name="widget_button_text">#FFFFFF</color>
+    <color name="widget_button_ripple">#A5D6A7</color>
 </resources>

@@ -360,7 +360,7 @@ void main() {
       await _pump(tester);
 
       expect(find.text('Meta no encontrada'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Volver'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Volver'), findsOneWidget);
     });
   });
 }

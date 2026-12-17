@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
 import 'package:biyuya/src/features/reports/domain/entities/weekly_category_breakdown.dart';
 import 'package:biyuya/theme/theme.dart';
@@ -31,11 +32,7 @@ class BudgetProgressSection extends StatelessWidget {
         // Espacio propio de la sección: si no hay presupuestos, el shrink
         // de arriba evita dejar un hueco de sobra.
         const SizedBox(height: 24),
-        Text(
-          'Presupuestos',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
+        const SectionHeader(title: 'Presupuestos'),
         const SizedBox(height: 12),
         ...withBudget.map(
           (breakdown) => BudgetProgressRow(breakdown: breakdown),

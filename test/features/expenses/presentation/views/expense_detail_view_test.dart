@@ -4,8 +4,11 @@ import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
 import 'package:biyuya/src/features/expenses/presentation/views/expense_detail_view.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
+import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
@@ -155,6 +158,62 @@ void main() {
 
       expect(find.byTooltip('Editar'), findsOneWidget);
       expect(find.byTooltip('Descartar'), findsNothing);
+    });
+  });
+
+  // Regression: `_EditButton` pushed the edit route WITHOUT `extra`, so the
+  // form received a null expense and reopened as a new-expense form.
+  group('ExpenseDetailView navigation', () {
+    testWidgets('Editar pushes the edit route with the expense as extra', (
+      tester,
+    ) async {
+      String? pushedLocation;
+      Object? pushedExtra;
+      final router = GoRouter(
+        initialLocation: '/expenses/${_syncedExpense.id}',
+        routes: [
+          GoRoute(
+            path: '/expenses/:id',
+            builder: (_, _) => ExpenseDetailView(expenseId: _syncedExpense.id),
+          ),
+          GoRoute(
+            path: '/expenses/:id/edit',
+            builder: (_, state) {
+              pushedLocation = state.uri.path;
+              pushedExtra = state.extra;
+              return const Scaffold(body: Text('Edit route'));
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              const AsyncData<List<Category>>([]),
+            ),
+            ..._repoOverrides(_syncedExpense),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        pushedLocation,
+        AppRoute.expenseEdit(_syncedExpense.id.toString()),
+      );
+      expect(pushedExtra, isA<Expense>());
+      final extra = pushedExtra;
+      if (extra is Expense) {
+        expect(extra.id, _syncedExpense.id);
+      }
+      expect(find.text('Edit route'), findsOneWidget);
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/provider/expenses_by_month_provider.dart';
 import 'package:biyuya/src/features/reports/domain/entities/category_breakdown.dart';
@@ -82,35 +83,31 @@ class _CategoryExpensesSheetContent extends StatelessWidget {
       expand: false,
       builder: (_, scrollController) => Column(
         children: [
-          Container(
-            margin: const EdgeInsetsDirectional.symmetric(vertical: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.onSurfaceVariant
-                  .withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(2),
-            ),
+          SheetHeader(
+            title: breakdown.categoryName,
+            onClose: () => Navigator.of(context).pop(),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    breakdown.categoryName,
-                    style: Theme.of(context).textTheme.titleLarge,
+                    'Total',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 Text(
                   _currencyFormat.format(total),
-                  style: Theme.of(context).textTheme.titleLarge
+                  style: Theme.of(context).textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),
           ),
-          const Divider(height: 24),
+          const SizedBox(height: 12),
           Expanded(
             child: filteredExpenses.isEmpty
                 ? const Center(child: Text('No hay gastos para esta categoría'))

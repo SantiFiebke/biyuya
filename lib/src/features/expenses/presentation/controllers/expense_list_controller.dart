@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
+import 'package:biyuya/src/features/expenses/domain/expense_merge.dart';
 import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
+import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
 import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:equatable/equatable.dart';
@@ -169,7 +171,7 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
     result.when(
       (page) {
         state = state.copyWith(
-          items: _mergePending(pending, page),
+          items: _withoutPendingDeletes(_mergePending(pending, page)),
           hasMore: page.length == pageSize,
           offset: page.length,
           isLoadingMore: false,
@@ -220,7 +222,7 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
     result.when(
       (page) {
         state = state.copyWith(
-          items: [...state.items, ...page],
+          items: [...state.items, ..._withoutPendingDeletes(page)],
           hasMore: page.length == pageSize,
           offset: state.offset + page.length,
           isLoadingMore: false,
@@ -268,6 +270,29 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
     return setFilters(clearCategory: true, clearDates: true, clearUser: true);
   }
 
+  /// Saca la fila [id] del estado ya mismo, sin red.
+  ///
+  /// El borrado diferido la invoca desde el `onDismissed` del `Dismissible`:
+  /// si la fila sigue acá hasta que termina el `refresh()`, el widget
+  /// descartado sigue en el árbol ("A dismissed Dismissible widget is still
+  /// part of the tree" en debug) y la fila fantasma queda visible en release.
+  void hideRow(int id) {
+    final remaining = state.items.where((e) => e.id != id).toList();
+    if (remaining.length == state.items.length) {
+      return;
+    }
+    state = state.copyWith(items: remaining);
+  }
+
+  /// Reinserta [expense] ordenado por fecha, sin red: el undo y el commit
+  /// fallido offline no pueden depender del `refresh()` para recuperar la fila.
+  void restoreRow(Expense expense) {
+    final withoutRow = state.items.where((e) => e.id != expense.id).toList();
+    state = state.copyWith(
+      items: mergeExpensesByDateDesc(withoutRow, [expense]),
+    );
+  }
+
   /// householdId de la sesión; null si no hay sesión/household (lista vacía).
   int? _householdId() =>
       ref.read(authSessionControllerProvider).value?.householdIdValue;
@@ -288,6 +313,25 @@ class ExpenseListController extends _$ExpenseListController with RequestGuard {
           endDate: state.endDate,
           userUuid: state.userUuid,
         );
+  }
+
+  /// Quita las filas cuyo borrado diferido sigue abierto en
+  /// [ExpenseController]: el refresh traería la fila de vuelta desde el
+  /// servidor mientras la ventana de undo corre.
+  ///
+  /// Solo filtra `items`: `offset`/`hasMore` siguen contando filas del
+  /// servidor, así que la paginación no se corta por las filas ocultas.
+  List<Expense> _withoutPendingDeletes(List<Expense> items) {
+    if (!ref.read(expenseControllerProvider.exists)) {
+      return items;
+    }
+    final pending = ref
+        .read(expenseControllerProvider.notifier)
+        .pendingDeleteIds;
+    if (pending.isEmpty) {
+      return items;
+    }
+    return items.where((e) => !pending.contains(e.id)).toList();
   }
 
   /// Pendientes (outbox) primero + página del servidor, sin duplicar filas que

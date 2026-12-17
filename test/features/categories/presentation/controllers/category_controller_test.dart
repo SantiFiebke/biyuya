@@ -297,18 +297,21 @@ void main() {
       Result<Category, CategoryFailure> Function(String name)? onUpdate,
       AsyncValue<List<Category>> categoryState =
           const AsyncData<List<Category>>([]),
+      MockCategoryRepository? repo,
     }) {
-      final repo = repoMock(
-        createResult: createResult,
-        updateResult: updateResult,
-        deleteResult: deleteResult,
-        onCreate: onCreate,
-        onUpdate: onUpdate,
-      );
+      final repository =
+          repo ??
+          repoMock(
+            createResult: createResult,
+            updateResult: updateResult,
+            deleteResult: deleteResult,
+            onCreate: onCreate,
+            onUpdate: onUpdate,
+          );
       return ProviderContainer(
         overrides: [
           categoriesProvider.overrideWithValue(categoryState),
-          categoryRepositoryProvider.overrideWith((ref) => repo),
+          categoryRepositoryProvider.overrideWith((ref) => repository),
           authSessionControllerProvider.overrideWith(
             FakeAuthSessionController.new,
           ),
@@ -384,17 +387,141 @@ void main() {
       expect(notifier.state.value, hasLength(1));
     });
 
-    test('deleteCategory sets AsyncError on failure', () async {
-      final c = makeCrud(
-        deleteResult: const Error(CategoryFailure('not found')),
-      );
-      addTearDown(c.dispose);
+    // -- deferred delete (undo window) --
 
-      await _drain();
+    /// Short window so the commit timer fires inside the test.
+    MockCategoryRepository deferredRepo({
+      Result<void, CategoryFailure> deleteResult = const Success(null),
+    }) {
+      final repo = MockCategoryRepository();
+      when(() => repo.getCategories(householdId: any(named: 'householdId')))
+          .thenAnswer((_) async => const Success([]));
+      when(() => repo.deleteCategory(id: any(named: 'id')))
+          .thenAnswer((_) async => deleteResult);
+      return repo;
+    }
+
+    ProviderContainer makeDeferred(MockCategoryRepository repo) {
+      CategoryController.undoWindow = const Duration(milliseconds: 30);
+      addTearDown(() {
+        CategoryController.undoWindow = const Duration(seconds: 6);
+      });
+      return makeCrud(repo: repo);
+    }
+
+    test(
+      'deleteCategory hides immediately and commits only after undoWindow',
+      () async {
+        final repo = deferredRepo();
+        final c = makeDeferred(repo);
+        addTearDown(c.dispose);
+        final sub = c.listen(categoryControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+
+        await _settle();
+        final notifier = c.read(categoryControllerProvider.notifier);
+        notifier.state = AsyncData<List<Category>>([
+          makeCategory(name: 'A'),
+          makeCategory(id: 2, name: 'B'),
+        ]);
+
+        final result = await notifier.deleteCategory(id: 1);
+
+        expect(result, isTrue);
+        expect(notifier.state.value!.map((c) => c.id), [2]);
+        // Still inside the undo window: no repository call yet.
+        verifyNever(() => repo.deleteCategory(id: 1));
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        verify(() => repo.deleteCategory(id: 1)).called(1);
+        expect(notifier.state.value!.map((c) => c.id), [2]);
+      },
+    );
+
+    test('undoDelete restores the category and cancels the commit', () async {
+      final repo = deferredRepo();
+      final c = makeDeferred(repo);
+      addTearDown(c.dispose);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
       final notifier = c.read(categoryControllerProvider.notifier);
-      final result = await notifier.deleteCategory(id: 99);
-      expect(result, isFalse);
-      expect(c.read(categoryControllerProvider).hasError, isTrue);
+      notifier.state = AsyncData<List<Category>>([
+        makeCategory(name: 'A'),
+        makeCategory(id: 2, name: 'B'),
+      ]);
+
+      await notifier.deleteCategory(id: 1);
+      expect(notifier.state.value!.map((c) => c.id), [2]);
+
+      await notifier.undoDelete(1);
+
+      // Restored at its original index, before 'B'.
+      expect(notifier.state.value!.map((c) => c.id), [1, 2]);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      verifyNever(() => repo.deleteCategory(id: 1));
+    });
+
+    test('undoDelete during an in-flight commit is a no-op', () async {
+      final repo = MockCategoryRepository();
+      final network = Completer<Result<void, CategoryFailure>>();
+      when(() => repo.getCategories(householdId: any(named: 'householdId')))
+          .thenAnswer((_) async => const Success([]));
+      when(() => repo.deleteCategory(id: any(named: 'id')))
+          .thenAnswer((_) => network.future);
+
+      final c = makeDeferred(repo);
+      addTearDown(c.dispose);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
+      final notifier = c.read(categoryControllerProvider.notifier);
+      notifier.state = AsyncData<List<Category>>([
+        makeCategory(name: 'A'),
+        makeCategory(id: 2, name: 'B'),
+      ]);
+
+      await notifier.deleteCategory(id: 1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      verify(() => repo.deleteCategory(id: 1)).called(1);
+      expect(notifier.state.value!.map((c) => c.id), [2]);
+
+      // Commit already took the snapshot: undo cannot resurrect the row.
+      await notifier.undoDelete(1);
+      expect(notifier.state.value!.map((c) => c.id), [2]);
+
+      network.complete(const Success(null));
+      await _settle();
+      expect(notifier.state.value!.map((c) => c.id), [2]);
+    });
+
+    test('failed commit restores the list without AsyncError', () async {
+      final repo = deferredRepo(
+        deleteResult: const Error(CategoryFailure('on delete restrict')),
+      );
+      final c = makeDeferred(repo);
+      addTearDown(c.dispose);
+      final sub = c.listen(categoryControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+
+      final notifier = c.read(categoryControllerProvider.notifier);
+      notifier.state = AsyncData<List<Category>>([
+        makeCategory(name: 'A'),
+        makeCategory(id: 2, name: 'B'),
+      ]);
+
+      await notifier.deleteCategory(id: 1);
+      expect(notifier.state.value!.map((c) => c.id), [2]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      final state = c.read(categoryControllerProvider);
+      expect(state.hasError, isFalse);
+      expect(state.value!.map((c) => c.id), [1, 2]);
+      verify(() => repo.deleteCategory(id: 1)).called(1);
     });
 
     // -- kind-aware create/update --
@@ -496,6 +623,7 @@ void main() {
         );
         addTearDown(c.dispose);
 
+        await _settle();
         final notifier = c.read(categoryControllerProvider.notifier);
         notifier.state = AsyncData<List<Category>>([
           makeCategory(id: 5, name: 'Sueldo'),
@@ -598,6 +726,7 @@ void main() {
         addTearDown(c.dispose);
 
         // Seed the controller state directly: the dedupe reads state.value.
+        await _settle();
         final notifier = c.read(categoryControllerProvider.notifier);
         notifier.state = AsyncData<List<Category>>([
           makeCategory(name: 'Sueldo', kind: CategoryKind.income),
@@ -633,6 +762,7 @@ void main() {
         final sub = c.listen(categoryControllerProvider, (_, _) {});
         addTearDown(sub.close);
         await _drain();
+        await _settle();
         final notifier = c.read(categoryControllerProvider.notifier);
         notifier.state = AsyncData<List<Category>>([
           makeCategory(id: 5, name: 'Vieja A', householdId: 2),

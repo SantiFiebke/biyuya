@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_form_controller.dart';
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
@@ -56,7 +57,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
     ref.listen<AsyncValue<void>>(authFormControllerProvider, (_, state) {
       state.whenOrNull(
         error: (error, _) {
-          context.showErrorSnackBar(error.toString());
+          context.showErrorSnackBar(friendlyError(error));
         },
       );
     });
@@ -102,6 +103,8 @@ class _LoginViewState extends ConsumerState<LoginView> {
                       prefixIcon: Icon(Icons.email_outlined),
                     ),
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
                     enabled: !isLoading,
                     validator: FormValidators.email,
                   ),
@@ -112,6 +115,9 @@ class _LoginViewState extends ConsumerState<LoginView> {
                       labelText: 'Contraseña',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
+                        tooltip: showPassword
+                            ? 'Ocultar contraseña'
+                            : 'Mostrar contraseña',
                         icon: showPassword
                             ? const Icon(Icons.visibility)
                             : const Icon(Icons.visibility_off),
@@ -121,6 +127,13 @@ class _LoginViewState extends ConsumerState<LoginView> {
                       ),
                     ),
                     obscureText: !showPassword,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    onFieldSubmitted: (_) {
+                      if (!isLoading) {
+                        _submit();
+                      }
+                    },
                     enabled: !isLoading,
                     validator: FormValidators.loginPassword,
                   ),
@@ -133,7 +146,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Iniciar Sesión'),
+                        : const Text('Iniciar sesión'),
                   ),
                   const SizedBox(height: 16),
                   TextButton(

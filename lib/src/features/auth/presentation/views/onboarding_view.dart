@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/features/auth/domain/repositories/auth_repository_base.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/onboarding_controller.dart';
@@ -49,7 +50,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
     final confirmed = await showConfirmActionDialog(
       context: context,
       title: 'Cerrar sesión',
-      content: '¿Seguro que deseas cerrar sesión?',
+      content: '¿Querés cerrar sesión?',
       confirmLabel: 'Cerrar sesión',
       isDestructive: true,
     );
@@ -61,7 +62,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
       await ref.read(authSessionControllerProvider.notifier).signOut();
     } on AuthFailure catch (e) {
       if (context.mounted) {
-        context.showErrorSnackBar(e.toString());
+        context.showErrorSnackBar(friendlyError(e));
       }
     }
   }
@@ -74,7 +75,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
     ref.listen(onboardingControllerProvider, (_, state) {
       state.whenOrNull(
         error: (error, _) {
-          context.showErrorSnackBar(error.toString());
+          context.showErrorSnackBar(friendlyError(error));
         },
       );
     });
@@ -83,10 +84,13 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: isLoading ? null : () => _showLogoutDialog(context),
-        ),
+        actions: [
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            icon: const Icon(Icons.logout),
+            onPressed: isLoading ? null : () => _showLogoutDialog(context),
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -95,7 +99,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Configurar Hogar',
+                'Configurar hogar',
                 style: Theme.of(context).textTheme.displayMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: Theme.of(context).colorScheme.primary,
@@ -151,7 +155,7 @@ class _OnboardingOptions extends StatelessWidget {
       segments: const [
         ButtonSegment(
           value: 0,
-          label: Text('Crear Hogar'),
+          label: Text('Crear hogar'),
           icon: Icon(Icons.add_home),
         ),
         ButtonSegment(

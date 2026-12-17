@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
 import 'package:biyuya/src/core/presentation/widgets/icon_picker_grid.dart';
@@ -109,7 +110,12 @@ class _CategoryFormViewState extends ConsumerState<CategoryFormView> {
           )
           ..pop();
       } else {
-        context.showErrorSnackBar('Error al guardar la categoría');
+        final failure = ref.read(categoryControllerProvider).error;
+        context.showErrorSnackBar(
+          failure == null
+              ? 'Error al guardar la categoría'
+              : friendlyError(failure),
+        );
       }
     } finally {
       if (mounted) {
@@ -219,6 +225,7 @@ class _NameField extends StatelessWidget {
         prefixIcon: Icon(Icons.label_outline),
       ),
       textCapitalization: TextCapitalization.words,
+      textInputAction: TextInputAction.next,
       enabled: enabled,
       maxLength: FormValidators.categoryNameMaxLength,
       validator: FormValidators.categoryName,
@@ -250,6 +257,7 @@ class _BudgetField extends StatelessWidget {
         prefixIcon: Icon(Icons.account_balance_wallet_outlined),
       ),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.done,
       inputFormatters: [CurrencyTextInputFormatter()],
       enabled: enabled,
       validator: (value) {

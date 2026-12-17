@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows a modal bottom sheet to select a household member or "all".
@@ -19,6 +20,10 @@ Future<String?> showMemberFilterSheet(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          SheetHeader(
+            title: 'Filtrar por integrante',
+            onClose: () => Navigator.pop(context),
+          ),
           ListTile(
             title: const Text('Todos'),
             trailing: selectedUuid == null ? const Icon(Icons.check) : null,

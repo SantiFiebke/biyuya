@@ -19,6 +19,7 @@ import 'package:biyuya/src/features/incomes/provider/income_repository_provider.
 import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
 import 'package:biyuya/src/features/reports/provider/report_repository_provider.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -32,6 +33,29 @@ class MockIncomeRepository extends Mock implements IncomeRepositoryImpl;
 class FakeNullAuthSessionController extends AuthSessionController {
   @override
   FutureOr<UserProfile?> build() => null;
+}
+
+/// Session whose household can change at runtime (FIX-5 listener).
+class MutableAuthSessionController extends AuthSessionController {
+  UserProfile? _profile = const UserProfile(
+    id: 'test-user-id',
+    name: 'Test',
+    lastName: 'User',
+    householdId: '1',
+  );
+
+  @override
+  FutureOr<UserProfile?> build() => _profile;
+
+  void switchHousehold(String householdId) {
+    _profile = UserProfile(
+      id: 'test-user-id',
+      name: 'Test',
+      lastName: 'User',
+      householdId: householdId,
+    );
+    state = AsyncData(_profile);
+  }
 }
 
 /// [IncomeSyncService] that logs `'flush'` before running the real flush.
@@ -281,6 +305,40 @@ void main() {
       expect(state.value!.single.amount, 1234);
     });
 
+    test('household change reloads the incomes of the new household', () async {
+      final now = DateTime.now();
+      when(
+        () => mockRepo.getIncomesByMonth(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer((_) async => Success([makeIncome(date: now)]));
+      when(
+        () => mockRepo.getIncomesByMonth(
+          householdId: 2,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer(
+        (_) async => Success([makeIncome(id: 2, amount: 200, date: now)]),
+      );
+
+      final auth = MutableAuthSessionController();
+      recreateContainer(authSessionController: () => auth);
+      container.listen(incomeControllerProvider, (_, _) {});
+      await waitForLoad();
+      expect(container.read(incomeControllerProvider).value!.single.id, 1);
+
+      auth.switchHousehold('2');
+      await waitForLoad();
+
+      final state = container.read(incomeControllerProvider);
+      expect(state.value, hasLength(1));
+      expect(state.value!.single.id, 2);
+      expect(state.value!.single.amount, 200);
+    });
+
     test('build merges pending outbox income with the server list', () async {
       final now = DateTime.now();
       // Offline flush: keeps the outbox entry from being synced away.
@@ -501,21 +559,189 @@ void main() {
       },
     );
 
-    test('deleteIncome on pending discards without network', () async {
-      recreateContainer(online: Stream<bool>.value(false));
-      await store.add(pendingIncome(id: -5, clientId: 'c1'));
+    test('deleteIncome on pending removes it from the outbox immediately', () {
+      fakeAsync((async) {
+        recreateContainer(online: Stream<bool>.value(false));
+        unawaited(store.add(pendingIncome(id: -5, clientId: 'c1')));
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
 
-      container.listen(incomeControllerProvider, (_, _) {});
-      await waitForLoad();
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([
+          pendingIncome(id: -5, clientId: 'c1'),
+        ]);
+        expect(store.items, hasLength(1));
 
-      final notifier = container.read(incomeControllerProvider.notifier);
-      final result = await notifier.deleteIncome(id: -5);
+        unawaited(notifier.deleteIncome(id: -5));
+        async.flushMicrotasks();
 
-      expect(result, isTrue);
-      expect(container.read(incomeControllerProvider).value, isEmpty);
-      expect(store.items, isEmpty);
-      verifyNever(() => mockRepo.deleteIncome(id: any(named: 'id')));
-      await settle();
+        // Hidden and out of the outbox right away: a flush cannot resurrect it.
+        expect(notifier.state.value, isEmpty);
+        expect(notifier.pendingDeleteIds, {-5});
+        expect(store.items, isEmpty);
+        verifyNever(() => mockRepo.deleteIncome(id: any(named: 'id')));
+
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+
+        expect(notifier.pendingDeleteIds, isEmpty);
+        expect(store.items, isEmpty);
+        verifyNever(() => mockRepo.deleteIncome(id: any(named: 'id')));
+      });
+    });
+
+    test('undoDelete re-adds a pending income to the outbox', () {
+      fakeAsync((async) {
+        recreateContainer(online: Stream<bool>.value(false));
+        unawaited(store.add(pendingIncome(id: -5, clientId: 'c1')));
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
+
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([
+          pendingIncome(id: -5, clientId: 'c1'),
+        ]);
+
+        unawaited(notifier.deleteIncome(id: -5));
+        async.flushMicrotasks();
+        expect(store.items, isEmpty);
+
+        unawaited(notifier.undoDelete(-5));
+        async.flushMicrotasks();
+
+        expect(notifier.state.value!.single.id, -5);
+        expect(store.items.single.clientId, 'c1');
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+        verifyNever(() => mockRepo.deleteIncome(id: any(named: 'id')));
+      });
+    });
+
+    test('pending commit deletes the server row after a synced flush', () {
+      fakeAsync((async) {
+        when(() => mockRepo.deleteIncome(id: 42))
+            .thenAnswer((_) async => const Success(null));
+        recreateContainer(online: Stream<bool>.value(false));
+        unawaited(store.add(pendingIncome(id: -5, clientId: 'c1')));
+
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
+
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([
+          pendingIncome(id: -5, clientId: 'c1'),
+        ]);
+        unawaited(notifier.deleteIncome(id: -5));
+        async.flushMicrotasks();
+        expect(store.items, isEmpty);
+
+        // Simulate the flush winning the race during the undo window.
+        notifier.state = AsyncData<List<Income>>([
+          makeIncome(id: 42, clientId: 'c1'),
+        ]);
+
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+
+        verify(() => mockRepo.deleteIncome(id: 42)).called(1);
+      });
+    });
+
+    test('deleteIncome hides immediately and commits after the window', () {
+      fakeAsync((async) {
+        when(() => mockRepo.deleteIncome(id: 1))
+            .thenAnswer((_) async => const Success(null));
+
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
+
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([
+          makeIncome(),
+          makeIncome(id: 2),
+        ]);
+
+        unawaited(notifier.deleteIncome(id: 1));
+        async.flushMicrotasks();
+
+        expect(notifier.state.value!.map((e) => e.id), [2]);
+        expect(notifier.pendingDeleteIds, {1});
+        verifyNever(() => mockRepo.deleteIncome(id: 1));
+
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+
+        verify(() => mockRepo.deleteIncome(id: 1)).called(1);
+        expect(notifier.pendingDeleteIds, isEmpty);
+        expect(notifier.state.value!.map((e) => e.id), [2]);
+      });
+    });
+
+    test('undoDelete restores the row and cancels the commit', () {
+      fakeAsync((async) {
+        final income = makeIncome();
+        when(
+          () => mockRepo.getIncomesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) async => Success([income]));
+
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
+
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([income]);
+
+        unawaited(notifier.deleteIncome(id: 1));
+        async.flushMicrotasks();
+        expect(notifier.state.value, isEmpty);
+
+        unawaited(notifier.undoDelete(1));
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+
+        expect(notifier.pendingDeleteIds, isEmpty);
+        expect(notifier.state.value!.map((e) => e.id), [1]);
+        verifyNever(() => mockRepo.deleteIncome(id: any(named: 'id')));
+      });
+    });
+
+    test('failed commit restores the row without AsyncError', () {
+      fakeAsync((async) {
+        final income = makeIncome();
+        when(
+          () => mockRepo.getIncomesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) async => const Error(IncomeFailure('offline')));
+        when(() => mockRepo.deleteIncome(id: 1)).thenAnswer(
+          (_) async =>
+              const Error<void, IncomeFailure>(IncomeFailure('db error')),
+        );
+
+        container.listen(incomeControllerProvider, (_, _) {});
+        async.flushMicrotasks();
+
+        final notifier = container.read(incomeControllerProvider.notifier);
+        notifier.state = AsyncData<List<Income>>([income]);
+
+        unawaited(notifier.deleteIncome(id: 1));
+        async.flushMicrotasks();
+        expect(notifier.state.value, isEmpty);
+
+        async.elapse(const Duration(seconds: 7));
+        async.flushMicrotasks();
+
+        final state = container.read(incomeControllerProvider);
+        expect(state.hasError, isFalse);
+        expect(state.value!.map((e) => e.id), [1]);
+        verify(() => mockRepo.deleteIncome(id: 1)).called(1);
+      });
     });
   });
 

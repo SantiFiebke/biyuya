@@ -34,6 +34,8 @@ class _RecordingCategoryController extends CategoryController {
 
   final List<Category> _initial;
   final List<int> deletedIds = [];
+  final List<int> undoneIds = [];
+  final Map<int, Category> _removed = {};
 
   @override
   AsyncValue<List<Category>> build() => AsyncData(_initial);
@@ -41,8 +43,22 @@ class _RecordingCategoryController extends CategoryController {
   @override
   Future<bool> deleteCategory({required int id}) async {
     deletedIds.add(id);
-    state = AsyncData((state.value ?? []).where((c) => c.id != id).toList());
+    final current = state.value ?? [];
+    final index = current.indexWhere((c) => c.id == id);
+    if (index != -1) {
+      _removed[id] = current[index];
+    }
+    state = AsyncData(current.where((c) => c.id != id).toList());
     return true;
+  }
+
+  @override
+  Future<void> undoDelete(int id) async {
+    undoneIds.add(id);
+    final restored = _removed.remove(id);
+    if (restored != null) {
+      state = AsyncData([...state.value ?? [], restored]);
+    }
   }
 }
 
@@ -200,9 +216,7 @@ void main() {
       expect(editCalls, 1);
     }, timeout: const Timeout(Duration(seconds: 30)));
 
-    testWidgets('swipe-to-delete opens confirm dialog and records delete', (
-      tester,
-    ) async {
+    testWidgets('swipe deletes directly with an undo snackbar', (tester) async {
       final fake = _RecordingCategoryController(_testCategories);
       await tester.pumpWidget(
         wrapTest(
@@ -215,22 +229,17 @@ void main() {
       await tester.drag(find.byType(Dismissible).first, const Offset(-500, 0));
       await tester.pumpAndSettle();
 
-      expect(find.text('Eliminar categoría'), findsOneWidget);
-      expect(
-        find.text('¿Estás segura de que querés eliminar "Food"?'),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
-      await tester.pumpAndSettle();
-
+      // No confirmation dialog: the row is hidden right away.
+      expect(find.text('Eliminar categoría'), findsNothing);
       expect(fake.deletedIds, [1]);
+      expect(find.text('Categoría eliminada'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
       expect(find.text('Food'), findsNothing);
       expect(find.text('Transport'), findsOneWidget);
     }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets(
-      'delete IconButton in trailing opens confirm dialog and records delete',
+      'delete IconButton in trailing deletes directly and records the id',
       (tester) async {
         final fake = _RecordingCategoryController(_testCategories);
         await tester.pumpWidget(
@@ -252,21 +261,38 @@ void main() {
         await tester.tap(deleteButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Eliminar categoría'), findsOneWidget);
-        expect(
-          find.text('¿Estás segura de que querés eliminar "Food"?'),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
-        await tester.pumpAndSettle();
-
+        expect(find.text('Eliminar categoría'), findsNothing);
         expect(fake.deletedIds, [1]);
+        expect(find.text('Categoría eliminada'), findsOneWidget);
         expect(find.text('Food'), findsNothing);
         expect(find.text('Transport'), findsOneWidget);
       },
       timeout: const Timeout(Duration(seconds: 30)),
     );
+
+    testWidgets('tapping Deshacer restores the deleted category', (
+      tester,
+    ) async {
+      final fake = _RecordingCategoryController(_testCategories);
+      await tester.pumpWidget(
+        wrapTest(
+          child: const CategoryListView(),
+          overrides: [categoryControllerProvider.overrideWith(() => fake)],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(Dismissible).first, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Food'), findsNothing);
+
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+
+      expect(fake.undoneIds, [1]);
+      expect(find.text('Food'), findsOneWidget);
+      expect(find.text('Transport'), findsOneWidget);
+    }, timeout: const Timeout(Duration(seconds: 30)));
   });
 
   group('CategoryListView sections and suggestions', () {
@@ -376,16 +402,8 @@ void main() {
       await tester.tap(deleteButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Eliminar categoría'), findsOneWidget);
-      expect(
-        find.text('¿Estás segura de que querés eliminar "Sueldo"?'),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
-      await tester.pumpAndSettle();
-
       expect(fake.deletedIds, [3]);
+      expect(find.text('Categoría eliminada'), findsOneWidget);
       expect(find.text('Sueldo'), findsNothing);
     }, timeout: const Timeout(Duration(seconds: 30)));
   });

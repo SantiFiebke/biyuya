@@ -1,14 +1,22 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
+import 'package:biyuya/src/core/network/connectivity_provider.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
 import 'package:biyuya/src/core/presentation/widgets/duplicate_warning_badge.dart';
 import 'package:biyuya/src/core/presentation/widgets/pending_badge.dart';
+import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/provider/household_members_provider.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
+import 'package:biyuya/src/features/expenses/data/local/pending_expense_store.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
+import 'package:biyuya/src/features/expenses/domain/repositories/expense_repository_base.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/controllers/expense_list_controller.dart';
 import 'package:biyuya/src/features/expenses/presentation/views/expense_list_view.dart';
+import 'package:biyuya/src/features/expenses/provider/expense_repository_provider.dart';
+import 'package:biyuya/src/features/expenses/provider/expense_sync_providers.dart';
 import 'package:biyuya/src/features/settings/domain/entities/user_settings.dart';
 import 'package:biyuya/src/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented.dart';
@@ -21,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
 import '../../../../helpers/test_helpers.dart' hide wrapTest;
@@ -837,6 +846,65 @@ void main() {
     });
   });
 
+  group('Real controllers swipe delete', () {
+    testWidgets(
+      'swipe hides the row in the same frame without Dismissible assert',
+      (tester) async {
+        final repo = _RealFlowExpenseRepository(List.of(_testExpenses));
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ExpenseListView(),
+            overrides: [
+              categoryControllerProvider.overrideWithValue(
+                AsyncData<List<Category>>(_testCategories),
+              ),
+              expenseRepositoryProvider.overrideWithValue(repo),
+              pendingExpenseStoreProvider.overrideWithValue(
+                _InMemoryPendingExpenseStore(),
+              ),
+              authSessionControllerProvider.overrideWith(
+                FakeAuthSessionController.new,
+              ),
+              isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
+              _settingsOverride(),
+              _emptyMembersOverride(),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Groceries'), findsOneWidget);
+
+        // En producción HomeView mantiene el controller cargado. Acá se siembra
+        // el estado; keepAlive sostiene la instancia con su ventana de undo.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ExpenseListView)),
+        );
+        container.read(expenseControllerProvider.notifier).state = AsyncData(
+          List.of(_testExpenses),
+        );
+
+        await tester.drag(
+          find.byType(Dismissible).first,
+          const Offset(-500, 0),
+        );
+        await tester.pumpAndSettle();
+
+        // Regresión FIX-5: keepAlive mantiene la ventana de undo viva aunque
+        // la vista solo haga `ref.read` del controller.
+        expect(
+          container.read(expenseControllerProvider.notifier).pendingDeleteIds,
+          contains(1),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Groceries'), findsNothing);
+        expect(find.text('Gasto eliminado'), findsOneWidget);
+        expect(find.text('Deshacer'), findsOneWidget);
+        // Deferred: no repository delete until the undo window expires.
+        expect(repo.deleteCalls, isEmpty);
+      },
+    );
+  });
+
   group('ExpenseTile actions menu', () {
     List<Override> baseOverrides({
       required List<Expense> source,
@@ -878,42 +946,27 @@ void main() {
       expect(find.text('Eliminar'), findsOneWidget);
     });
 
-    testWidgets('tapping delete opens confirmation dialog', (tester) async {
-      final source = List<Expense>.of(_testExpenses);
-      final fake = _RecordingExpenseController(source);
-      await tester.pumpWidget(
-        wrapTest(
-          child: const ExpenseListView(),
-          overrides: baseOverrides(source: source, controller: () => fake),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byIcon(Icons.more_vert).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Eliminar'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Eliminar gasto'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Eliminar'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Cancelar'), findsOneWidget);
-    });
-
-    testWidgets('confirming delete records id and removes expense', (
+    testWidgets('tapping delete removes directly with an undo snackbar', (
       tester,
     ) async {
       final source = List<Expense>.of(_testExpenses);
       final listFake = _FakeExpenseListController(source);
-      final fake = _RecordingExpenseController(
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      final removed = <int, Expense>{};
+      ExpenseController make() => _RecordingExpenseController(
         source,
         onDeleted: listFake.refresh,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+        removed: removed,
       );
       await tester.pumpWidget(
         wrapTest(
           child: const ExpenseListView(),
           overrides: baseOverrides(
             source: source,
-            controller: () => fake,
+            controller: make,
             listController: listFake,
           ),
         ),
@@ -926,21 +979,39 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
-      await tester.pumpAndSettle();
 
-      expect(fake.deletedIds, [1]);
+      // No confirmation dialog: the row is hidden right away.
+      expect(find.text('Eliminar gasto'), findsNothing);
+      expect(deletedIds, [1]);
+      expect(find.text('Gasto eliminado'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
       expect(find.text('Groceries'), findsNothing);
       expect(find.text('Bus ticket'), findsOneWidget);
     });
 
-    testWidgets('cancelling delete records nothing', (tester) async {
+    testWidgets('tapping Deshacer restores the deleted expense', (
+      tester,
+    ) async {
       final source = List<Expense>.of(_testExpenses);
-      final fake = _RecordingExpenseController(source);
+      final listFake = _FakeExpenseListController(source);
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      final removed = <int, Expense>{};
+      ExpenseController make() => _RecordingExpenseController(
+        source,
+        onDeleted: listFake.refresh,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+        removed: removed,
+      );
       await tester.pumpWidget(
         wrapTest(
           child: const ExpenseListView(),
-          overrides: baseOverrides(source: source, controller: () => fake),
+          overrides: baseOverrides(
+            source: source,
+            controller: make,
+            listController: listFake,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -949,11 +1020,52 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Cancelar'));
+      expect(find.text('Groceries'), findsNothing);
+
+      await tester.tap(find.text('Deshacer'));
       await tester.pumpAndSettle();
 
-      expect(fake.deletedIds, isEmpty);
+      expect(undoneIds, [1]);
       expect(find.text('Groceries'), findsOneWidget);
+      expect(find.text('Bus ticket'), findsOneWidget);
+    });
+
+    testWidgets('swipe-to-delete removes directly and offers undo', (
+      tester,
+    ) async {
+      final source = List<Expense>.of(_testExpenses);
+      final listFake = _FakeExpenseListController(source);
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      final removed = <int, Expense>{};
+      ExpenseController make() => _RecordingExpenseController(
+        source,
+        onDeleted: listFake.refresh,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+        removed: removed,
+      );
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ExpenseListView(),
+          overrides: baseOverrides(
+            source: source,
+            controller: make,
+            listController: listFake,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(Dismissible).first, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eliminar gasto'), findsNothing);
+      expect(deletedIds, [1]);
+      expect(find.text('Gasto eliminado'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
+      expect(find.text('Groceries'), findsNothing);
+      expect(find.text('Bus ticket'), findsOneWidget);
     });
   });
 
@@ -1023,33 +1135,35 @@ void main() {
       expect(find.text('pendiente'), findsNothing);
     });
 
-    testWidgets('shows "Reintentar sync" when a pending expense exists', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        wrapTest(
-          child: const ExpenseListView(),
-          overrides: overrides([syncedExpense, pendingExpense]),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'shows "Reintentar sincronización" when a pending expense exists',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ExpenseListView(),
+            overrides: overrides([syncedExpense, pendingExpense]),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Reintentar sync'), findsOneWidget);
-    });
+        expect(find.text('Reintentar sincronización'), findsOneWidget);
+      },
+    );
 
-    testWidgets('hides "Reintentar sync" when all expenses are synced', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        wrapTest(
-          child: const ExpenseListView(),
-          overrides: overrides([syncedExpense]),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'hides "Reintentar sincronización" when all expenses are synced',
+      (tester) async {
+        await tester.pumpWidget(
+          wrapTest(
+            child: const ExpenseListView(),
+            overrides: overrides([syncedExpense]),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Reintentar sync'), findsNothing);
-    });
+        expect(find.text('Reintentar sincronización'), findsNothing);
+      },
+    );
   });
 
   group('ExpenseListTile small-screen layout regression', () {
@@ -1244,14 +1358,109 @@ void main() {
   });
 }
 
+class _RealFlowExpenseRepository implements ExpenseRepositoryBase {
+  new(this.rows);
+
+  final List<Expense> rows;
+  final List<int> deleteCalls = [];
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpenses({
+    required int householdId,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpensesByMonth({
+    required int householdId,
+    required int year,
+    required int month,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<List<Expense>, ExpenseFailure>> getExpensesPage({
+    required int householdId,
+    required int limit,
+    required int offset,
+    int? categoryId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? userUuid,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<Expense, ExpenseFailure>> createExpense({
+    required double amount,
+    required DateTime date,
+    required int householdId,
+    required int categoryId,
+    required String userUuid,
+    String? description,
+    String? clientId,
+  }) async => const Error(ExpenseFailure('not implemented'));
+
+  @override
+  Future<Result<Expense, ExpenseFailure>> updateExpense({
+    required int id,
+    required double amount,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+  }) async => const Error(ExpenseFailure('not implemented'));
+
+  @override
+  Future<Result<void, ExpenseFailure>> deleteExpense({required int id}) async {
+    deleteCalls.add(id);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<Expense?, ExpenseFailure>> getExpenseById({
+    required int id,
+  }) async => const Error(ExpenseFailure('not implemented'));
+}
+
+class _InMemoryPendingExpenseStore extends PendingExpenseStore {
+  final List<Expense> items = [];
+
+  @override
+  Future<List<Expense>> load() async => List.of(items);
+
+  @override
+  Future<void> save(List<Expense> pending) async {
+    items
+      ..clear()
+      ..addAll(pending);
+  }
+
+  @override
+  Future<void> add(Expense expense) async => items.add(expense);
+
+  @override
+  Future<void> remove(String clientId) async =>
+      items.removeWhere((e) => e.clientId == clientId);
+
+  @override
+  Future<void> clear() async => items.clear();
+}
+
 class _RecordingExpenseController extends ExpenseController {
-  new(this.source, {this.onDeleted});
+  new(
+    this.source, {
+    this.onDeleted,
+    List<int>? deletedIds,
+    List<int>? undoneIds,
+    Map<int, Expense>? removed,
+  }) : deletedIds = deletedIds ?? <int>[],
+       undoneIds = undoneIds ?? <int>[],
+       _removed = removed ?? <int, Expense>{};
 
   /// Shared with the list fake: deleting mutates the same list the paginated
   /// controller re-reads on [onDeleted] (controller refresh preserving filters).
   final List<Expense> source;
   final Future<void> Function()? onDeleted;
-  final List<int> deletedIds = [];
+  final List<int> deletedIds;
+  final List<int> undoneIds;
+  final Map<int, Expense> _removed;
 
   @override
   AsyncValue<List<Expense>> build() => AsyncData(List.of(source));
@@ -1259,9 +1468,24 @@ class _RecordingExpenseController extends ExpenseController {
   @override
   Future<bool> deleteExpense({required int id}) async {
     deletedIds.add(id);
-    source.removeWhere((e) => e.id == id);
+    final index = source.indexWhere((e) => e.id == id);
+    if (index != -1) {
+      _removed[id] = source.removeAt(index);
+    }
     state = AsyncData(List.of(source));
     await onDeleted?.call();
     return true;
+  }
+
+  @override
+  void undoDelete(int id) {
+    undoneIds.add(id);
+    final restored = _removed.remove(id);
+    if (restored != null) {
+      source.add(restored);
+      source.sort((a, b) => b.date.compareTo(a.date));
+    }
+    state = AsyncData(List.of(source));
+    unawaited(onDeleted?.call());
   }
 }

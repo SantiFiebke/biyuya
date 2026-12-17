@@ -1,3 +1,4 @@
+import 'package:biyuya/src/core/provider/theme_provider.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/provider/household_provider.dart';
@@ -59,15 +60,30 @@ class FakeSettingsController extends SettingsController {
   }
 }
 
+class FakeThemeNotifier extends ThemeNotifier {
+  final List<ThemeMode> modes = [];
+
+  @override
+  ThemeMode build() => ThemeMode.system;
+
+  @override
+  Future<void> setMode(ThemeMode mode) async {
+    modes.add(mode);
+    state = mode;
+  }
+}
+
 List<Override> _baseOverrides({
   HouseholdData? householdData = const HouseholdData(name: 'Mi Hogar'),
   UserSettings settings = const UserSettings(),
   FakeSettingsController? settingsController,
+  FakeThemeNotifier? themeNotifier,
 }) {
   final fakeNotifier = FakeHouseholdName()..data = householdData;
   return [
     authSessionControllerProvider.overrideWith(FakeAuthSessionController.new),
     householdNameProvider.overrideWith(() => fakeNotifier),
+    themeProvider.overrideWith(() => themeNotifier ?? FakeThemeNotifier()),
     settingsControllerProvider.overrideWith(
       () => settingsController ?? FakeSettingsController(initial: settings),
     ),
@@ -117,6 +133,25 @@ void main() {
 
       expect(find.text('Cerrar sesión'), findsOneWidget);
       expect(find.byIcon(Icons.logout), findsOneWidget);
+    });
+
+    testWidgets('theme selector changes mode via themeProvider', (
+      tester,
+    ) async {
+      final themeNotifier = FakeThemeNotifier();
+      await _pumpProfile(
+        tester,
+        overrides: _baseOverrides(themeNotifier: themeNotifier),
+      );
+
+      expect(find.text('Sistema'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Oscuro'));
+      await tester.tap(find.text('Oscuro'));
+      await tester.pumpAndSettle();
+
+      expect(themeNotifier.modes, [ThemeMode.dark]);
+      expect(find.text('Oscuro: siempre con tema oscuro'), findsOneWidget);
     });
 
     testWidgets('debt settlement switch visible and off by default', (

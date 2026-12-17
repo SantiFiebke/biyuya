@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart'
     show CategoryKind;
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -23,6 +24,10 @@ Future<int?> showCreateCategorySheet({
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    clipBehavior: Clip.antiAlias,
     builder: (context) => _CreateCategorySheet(
       ref: ref,
       defaultKind: defaultKind,
@@ -93,54 +98,59 @@ class _CreateCategorySheetState extends State<_CreateCategorySheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        16,
-        16,
-        16,
-        MediaQuery.viewInsetsOf(context).bottom,
+      // Empuja el contenido sobre el teclado (bottom insets del IME).
+      padding: EdgeInsetsDirectional.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Nueva categoría',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Nombre',
-                border: OutlineInputBorder(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(
+            title: 'Nueva categoría',
+            onClose: () => Navigator.of(context).pop(),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      decoration: const InputDecoration(labelText: 'Nombre'),
+                      autofocus: true,
+                      maxLength: FormValidators.categoryNameMaxLength,
+                      textInputAction: TextInputAction.done,
+                      validator: FormValidators.categoryName,
+                    ),
+                    const SizedBox(height: 16),
+                    ColorPickerRow(
+                      colors: presetCategoryColors
+                          .map(parseCategoryColor)
+                          .whereType<Color>()
+                          .toList(),
+                      selectedColor: parseCategoryColor(_selectedColor),
+                      onSelected: _onSelectedColor,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => unawaited(
+                        _onCreate().catchError((Object e) {
+                          // Creation failure surfaced by the notifier.
+                        }),
+                      ),
+                      child: const Text('Crear'),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
               ),
-              autofocus: true,
-              maxLength: FormValidators.categoryNameMaxLength,
-              validator: FormValidators.categoryName,
             ),
-            const SizedBox(height: 16),
-            ColorPickerRow(
-              colors: presetCategoryColors
-                  .map(parseCategoryColor)
-                  .whereType<Color>()
-                  .toList(),
-              selectedColor: parseCategoryColor(_selectedColor),
-              onSelected: _onSelectedColor,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => unawaited(
-                _onCreate().catchError((Object e) {
-                  // Creation failure surfaced by the notifier.
-                }),
-              ),
-              child: const Text('Crear'),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

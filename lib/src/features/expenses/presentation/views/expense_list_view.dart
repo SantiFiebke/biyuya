@@ -1,16 +1,18 @@
 import 'dart:async';
 
 import 'package:biyuya/src/core/domain/entities/user_profile.dart';
-import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
 import 'package:biyuya/src/core/presentation/widgets/duplicate_warning_badge.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
+import 'package:biyuya/src/core/presentation/widgets/list_skeleton.dart';
 import 'package:biyuya/src/core/presentation/widgets/pending_badge.dart';
+import 'package:biyuya/src/core/presentation/widgets/retry_sync_bar.dart';
 import 'package:biyuya/src/features/auth/provider/household_members_provider.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -28,6 +30,7 @@ import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -180,6 +183,25 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
     await ref.read(expenseControllerProvider.notifier).retrySync();
   }
 
+  /// Borrado diferido: oculta la fila al instante y ofrece deshacer.
+  void _deleteExpense(Expense expense) {
+    final id = expense.id;
+    // Fiabilidad de lanzamiento del Future en un slot void (future-drop).
+    unawaited(
+      ref
+          .read(expenseControllerProvider.notifier)
+          .deleteExpense(id: id)
+          .catchError((Object e, StackTrace st) {
+            debugPrint('Expense delete failed: $e\n$st');
+            return false;
+          }),
+    );
+    context.showUndoSnackBar(
+      'Gasto eliminado',
+      () => ref.read(expenseControllerProvider.notifier).undoDelete(id),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final listState = ref.watch(expenseListControllerProvider);
@@ -191,7 +213,7 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
     ref.listen(expenseListControllerProvider, (previous, next) {
       final error = next.error;
       if (error != null && error != previous?.error) {
-        context.showErrorSnackBar(error.toString());
+        context.showErrorSnackBar(friendlyError(error));
       }
     });
 
@@ -259,7 +281,7 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
           if (listState.items.any(
             (e) => e.syncStatus != ExpenseSyncStatus.synced,
           ))
-            _RetryBar(onRetry: () => unawaited(_retrySync())),
+            RetrySyncBar(onRetry: () => unawaited(_retrySync())),
 
           // 3. List / empty / error, con pull-to-refresh
           _ExpenseListArea(
@@ -278,36 +300,12 @@ class _ExpenseListViewState extends ConsumerState<ExpenseListView> {
                   AppRoute.expenseEdit(expense.id.toString()),
                   extra: expense,
                 ),
-            onDelete: (expense) => _confirmDelete(context, ref, expense),
+            onDelete: _deleteExpense,
           ),
         ],
       ),
       floatingActionButton: _FABView(navigator: ref.read(navigatorProvider)),
     );
-  }
-
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Expense expense,
-  ) async {
-    final confirmed = await showConfirmActionDialog(
-      context: context,
-      title: 'Eliminar gasto',
-      content:
-          '¿Estás segura de que querés eliminar este gasto de \$${expense.amount.toStringAsFixed(2)}?',
-      confirmLabel: 'Eliminar',
-      isDestructive: true,
-    );
-    if (confirmed) {
-      // deleteExpense ya refresca la lista preservando filtros.
-      final ok = await ref
-          .read(expenseControllerProvider.notifier)
-          .deleteExpense(id: expense.id);
-      if (ok && context.mounted) {
-        context.showSuccessSnackBar('Gasto eliminado');
-      }
-    }
   }
 }
 
@@ -362,7 +360,7 @@ class _ExpenseListArea extends StatelessWidget {
                       actionLabel: 'Registrar gasto',
                       onAction: () => navigator.push(AppRoute.expenseNew.path),
                     )
-                  : const _ExpenseSkeleton()
+                  : const Skeletonizer(child: ListSkeleton(itemCount: 6))
             : _ExpenseListBody(
                 expenses: expenses,
                 categories: categories,
@@ -386,6 +384,7 @@ class _FABView extends StatelessWidget {
   Widget build(BuildContext context) {
     return FloatingActionButton(
       heroTag: null,
+      tooltip: 'Registrar gasto',
       onPressed: () async {
         await HapticFeedback.lightImpact();
         if (context.mounted) {
@@ -393,28 +392,6 @@ class _FABView extends StatelessWidget {
         }
       },
       child: const Icon(Icons.add),
-    );
-  }
-}
-
-/// Retry-sync button aligned right, shown only when pending sync exists.
-class _RetryBar extends StatelessWidget {
-  const new({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
-        child: TextButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(Icons.sync, size: 16),
-          label: const Text('Reintentar sync'),
-        ),
-      ),
     );
   }
 }
@@ -553,7 +530,7 @@ class _FilterChipItem extends StatelessWidget {
         color: selected ? scheme.primaryContainer : scheme.outlineVariant,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       onSelected: (_) => onTap(),
     );
   }
@@ -587,7 +564,8 @@ class _ExpenseListBody extends StatelessWidget {
       controller: scrollController,
       // Siempre scrolleable: pull-to-refresh aunque quepa en pantalla.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      // 96dp de aire al final para que el FAB no tape la última fila.
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 96),
       itemCount: expenses.length + (isLoadingMore ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
@@ -644,135 +622,103 @@ class ExpenseListTile extends StatelessWidget {
     final hasBadges =
         isDuplicate || expense.syncStatus != ExpenseSyncStatus.synced;
 
-    return Dismissible(
-      key: ValueKey(expense.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsetsDirectional.only(end: 20),
-        color: Theme.of(context).colorScheme.error,
-        child: Icon(Icons.delete, color: Theme.of(context).colorScheme.onError),
-      ),
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
+    return Semantics(
+      // La acción de borrar también es alcanzable por switch-access/SR.
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Eliminar'): onDelete,
       },
-      child: ListTile(
-        isThreeLine: hasBadges,
-        leading: CategoryAvatar(icon: icon, color: color),
-        title: Text(
-          expense.description ?? category?.name ?? 'Sin descripción',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+      child: Dismissible(
+        key: ValueKey(expense.id),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: AlignmentDirectional.centerEnd,
+          padding: const EdgeInsetsDirectional.only(end: 20),
+          color: Theme.of(context).colorScheme.error,
+          child: Icon(
+            Icons.delete,
+            color: Theme.of(context).colorScheme.onError,
+          ),
         ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // single ellipsized line; long category may ellipsize the
-            // date too, acceptable — full data lives in the detail view.
-            Text(
-              '${category?.name ?? ''} · ${formatHumanDate(expense.date)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (hasBadges)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    if (isDuplicate) const DuplicateWarningBadge(),
-                    if (expense.syncStatus != ExpenseSyncStatus.synced)
-                      const PendingBadge(),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 160),
-          child: Row(
+        onDismissed: (_) => onDelete(),
+        child: ListTile(
+          isThreeLine: hasBadges,
+          leading: CategoryAvatar(icon: icon, color: color),
+          title: Text(
+            expense.description ?? category?.name ?? 'Sin descripción',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(
-                child: AmountText(amount: expense.amount, color: expenseColor),
+              // single ellipsized line; long category may ellipsize the
+              // date too, acceptable — full data lives in the detail view.
+              Text(
+                '${category?.name ?? ''} · ${formatHumanDate(expense.date)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(width: 4),
-              PopupMenuButton<_ExpenseTileAction>(
-                tooltip: 'Más opciones',
-                onSelected: (action) {
-                  switch (action) {
-                    case _ExpenseTileAction.edit:
-                      onTap();
-                    case _ExpenseTileAction.delete:
-                      onDelete();
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: _ExpenseTileAction.edit,
-                    child: Text('Editar'),
+              if (hasBadges)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      if (isDuplicate) const DuplicateWarningBadge(),
+                      if (expense.syncStatus != ExpenseSyncStatus.synced)
+                        const PendingBadge(),
+                    ],
                   ),
-                  PopupMenuItem(
-                    value: _ExpenseTileAction.delete,
-                    child: Text(
-                      'Eliminar',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
             ],
           ),
-        ),
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _ExpenseSkeleton extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    return Skeletonizer(
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        itemCount: 6,
-        itemBuilder: (context, index) => ListTile(
-          leading: const CircleAvatar(radius: 20),
-          title: Container(
-            height: 16,
-            width: 120,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: AmountText(
+                    amount: expense.amount,
+                    color: expenseColor,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                PopupMenuButton<_ExpenseTileAction>(
+                  tooltip: 'Más opciones',
+                  onSelected: (action) {
+                    switch (action) {
+                      case _ExpenseTileAction.edit:
+                        onTap();
+                      case _ExpenseTileAction.delete:
+                        onDelete();
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: _ExpenseTileAction.edit,
+                      child: Text('Editar'),
+                    ),
+                    PopupMenuItem(
+                      value: _ExpenseTileAction.delete,
+                      child: Text(
+                        'Eliminar',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          subtitle: Container(
-            height: 12,
-            width: 80,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          trailing: Container(
-            height: 16,
-            width: 60,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
+          onTap: onTap,
         ),
       ),
     );

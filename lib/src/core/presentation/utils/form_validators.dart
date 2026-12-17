@@ -274,7 +274,56 @@ class CurrencyTextInputFormatter extends TextInputFormatter {
 
     return TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      selection: TextSelection.collapsed(
+        offset: _caretOffset(text, newValue, oldValue),
+      ),
     );
+  }
+
+  /// Reposiciona el caret tras el mismo número de dígitos que tenía delante,
+  /// para no saltar al final al editar en el medio del monto.
+  static int _caretOffset(
+    String formattedText,
+    TextEditingValue newValue,
+    TextEditingValue oldValue,
+  ) {
+    // El caret post-edición es el de [newValue]; [oldValue] es solo fallback.
+    final (source, offset) = newValue.selection.isValid
+        ? (newValue.text, newValue.selection.baseOffset)
+        : (oldValue.text, oldValue.selection.baseOffset);
+    if (offset < 0) {
+      return formattedText.length;
+    }
+    return _offsetAfterDigits(formattedText, _countDigits(source, offset));
+  }
+
+  static bool _isDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
+
+  static int _countDigits(String text, int upTo) {
+    final limit = upTo.clamp(0, text.length);
+    var count = 0;
+    for (var i = 0; i < limit; i++) {
+      if (_isDigit(text.codeUnitAt(i))) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  static int _offsetAfterDigits(String text, int digits) {
+    if (digits <= 0) {
+      return 0;
+    }
+    var seen = 0;
+    for (var i = 0; i < text.length; i++) {
+      if (!_isDigit(text.codeUnitAt(i))) {
+        continue;
+      }
+      seen++;
+      if (seen == digits) {
+        return i + 1;
+      }
+    }
+    return text.length;
   }
 }

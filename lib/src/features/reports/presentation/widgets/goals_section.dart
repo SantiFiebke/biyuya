@@ -3,6 +3,7 @@ import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/projects/presentation/widgets/goal_progress_bar.dart';
 import 'package:biyuya/src/features/projects/provider/goals_monthly_report_provider.dart';
 import 'package:biyuya/src/features/reports/presentation/controllers/report_controller.dart';
@@ -64,12 +65,7 @@ class GoalsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Metas',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        const SectionHeader(title: 'Metas'),
         const SizedBox(height: 12),
         Text(
           'Total aportado este mes',

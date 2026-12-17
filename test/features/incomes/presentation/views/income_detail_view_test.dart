@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
 import 'package:biyuya/src/features/incomes/domain/repositories/income_repository_base.dart';
+import 'package:biyuya/src/features/incomes/presentation/controllers/income_controller.dart';
 import 'package:biyuya/src/features/incomes/presentation/views/income_detail_view.dart';
 import 'package:biyuya/src/features/incomes/provider/income_repository_provider.dart';
 import 'package:biyuya/src/features/projects/provider/projects_overview_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
@@ -112,6 +116,36 @@ List<Override> _repoOverrides(Income? fixture) => [
   ),
 ];
 
+/// Records deferred deletes issued from the detail view. Shared record lists
+/// survive the autoDispose provider being recreated between taps.
+class _RecordingIncomeController extends IncomeController {
+  new(this.income, {List<int>? deletedIds, List<int>? undoneIds})
+    : deletedIds = deletedIds ?? <int>[],
+      undoneIds = undoneIds ?? <int>[];
+
+  final Income income;
+  final List<int> deletedIds;
+  final List<int> undoneIds;
+
+  @override
+  AsyncValue<List<Income>> build() => AsyncData<List<Income>>([income]);
+
+  @override
+  Future<bool> deleteIncome({required int id}) async {
+    deletedIds.add(id);
+    return true;
+  }
+
+  @override
+  Future<void> undoDelete(int id) async {
+    undoneIds.add(id);
+    // Touching state proves the undo ran on a LIVE notifier. If the view kept
+    // the notifier captured before the snackbar/pop, autoDispose would throw
+    // UnmountedRefException here (TASK-016 regression).
+    state = AsyncData<List<Income>>([income]);
+  }
+}
+
 void main() {
   group('IncomeDetailView', () {
     testWidgets('renders amount, description, category, date and fallback -', (
@@ -210,26 +244,62 @@ void main() {
       expect(find.byTooltip('Eliminar'), findsOneWidget);
     });
 
-    testWidgets('delete action opens the confirmation dialog', (tester) async {
+    testWidgets('delete removes directly, shows undo and pops back', (
+      tester,
+    ) async {
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      IncomeController make() => _RecordingIncomeController(
+        _syncedIncome,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+      );
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+          GoRoute(
+            path: '/incomes/1',
+            builder: (_, _) => const IncomeDetailView(incomeId: 1),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
       await tester.pumpWidget(
-        wrapTest(
-          child: IncomeDetailView(incomeId: _syncedIncome.id),
+        ProviderScope(
           overrides: [
             categoryControllerProvider.overrideWithValue(
               AsyncData<List<Category>>(_categories),
             ),
             ..._repoOverrides(_syncedIncome),
+            incomeControllerProvider.overrideWith(make),
           ],
+          child: MaterialApp.router(routerConfig: router),
         ),
       );
+      await tester.pumpAndSettle();
+
+      unawaited(router.push('/incomes/1'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Eliminar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Eliminar ingreso'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Eliminar'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Cancelar'), findsOneWidget);
+      // No confirmation dialog: delete + undo snackbar + pop.
+      expect(find.text('Eliminar ingreso'), findsNothing);
+      expect(deletedIds, [1]);
+      expect(find.text('Ingreso eliminado'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
+      expect(find.text('home'), findsOneWidget);
+
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(undoneIds, [1]);
     });
 
     testWidgets('shows not-found state for a missing income', (tester) async {

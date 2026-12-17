@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/incomes/provider/incomes_by_month_provider.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
@@ -37,7 +39,6 @@ abstract final class ProjectEntrySheet {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
       builder: (_) => _ProjectEntrySheetBody(
         projectId: projectId,
         projectName: projectName,
@@ -78,6 +79,7 @@ class _ProjectEntrySheetBodyState
 
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _dateController;
   DateTime? _selectedDate;
   _EntryDirection _direction = _EntryDirection.contribution;
   int? _incomeId;
@@ -109,12 +111,16 @@ class _ProjectEntrySheetBodyState
       text: entry?.description ?? '',
     );
     _selectedDate = entry?.date ?? _now;
+    _dateController = TextEditingController(
+      text: formatHumanDate(_selectedDate ?? _now),
+    );
   }
 
   @override
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _dateController.dispose();
     super.dispose();
   }
 
@@ -143,6 +149,7 @@ class _ProjectEntrySheetBodyState
     if (picked == null || !mounted) {
       return;
     }
+    _dateController.text = formatHumanDate(picked);
     setState(() => _selectedDate = picked);
   }
 
@@ -213,7 +220,14 @@ class _ProjectEntrySheetBodyState
       setState(() => _saving = false);
 
       if (!ok) {
-        context.showErrorSnackBar('No se pudo guardar el movimiento');
+        final error = ref
+            .read(contributionControllerProvider(projectId: projectId))
+            .error;
+        context.showErrorSnackBar(
+          error == null
+              ? 'No se pudo guardar el movimiento'
+              : friendlyError(error),
+        );
         return;
       }
       context.showSuccessSnackBar(
@@ -258,7 +272,14 @@ class _ProjectEntrySheetBodyState
       setState(() => _saving = false);
 
       if (!ok) {
-        context.showErrorSnackBar('No se pudo eliminar el movimiento');
+        final error = ref
+            .read(contributionControllerProvider(projectId: entry.projectId))
+            .error;
+        context.showErrorSnackBar(
+          error == null
+              ? 'No se pudo eliminar el movimiento'
+              : friendlyError(error),
+        );
         return;
       }
       context.showSuccessSnackBar('Movimiento eliminado');
@@ -285,104 +306,110 @@ class _ProjectEntrySheetBodyState
       ref.watch(contributionControllerProvider(projectId: controllerProjectId));
     }
 
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        16,
-        0,
-        16,
-        MediaQuery.viewInsetsOf(context).bottom + 16,
-      ),
-      child: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (projectName != null) ...[
-                Text(
-                  projectName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetHeader(
+          title: _isEditing ? 'Editar movimiento' : 'Nuevo movimiento',
+          onClose: () => Navigator.of(context).pop(),
+        ),
+        Flexible(
+          child: Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              16,
+              8,
+              16,
+              MediaQuery.viewInsetsOf(context).bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (projectName != null) ...[
+                      Text(
+                        projectName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    _DirectionSelector(
+                      direction: _direction,
+                      enabled: !_saving,
+                      onChanged: _onDirectionChanged,
+                    ),
+                    const SizedBox(height: 16),
+                    _AmountHero(
+                      controller: _amountController,
+                      direction: _direction,
+                      enabled: !_saving,
+                    ),
+                    const SizedBox(height: 12),
+                    _DateField(
+                      controller: _dateController,
+                      enabled: !_saving,
+                      onTap: _pickDate,
+                    ),
+                    const SizedBox(height: 12),
+                    _DescriptionField(
+                      controller: _descriptionController,
+                      enabled: !_saving,
+                    ),
+                    const SizedBox(height: 12),
+                    if (_incomeLocked)
+                      const _LinkedIncomeCard(label: 'Vinculado a este ingreso')
+                    else if (widget.entry?.incomeId != null)
+                      const _LinkedIncomeCard(label: 'Vinculado a un ingreso')
+                    else
+                      _IncomeLinkField(
+                        now: _now,
+                        selectedIncomeId: _incomeId,
+                        enabled: !_saving,
+                        onChanged: _onIncomeChanged,
+                      ),
+                    if (_needsProjectPick) ...[
+                      const SizedBox(height: 12),
+                      _ProjectSelector(
+                        selectedProjectId: _projectId,
+                        enabled: !_saving,
+                        onChanged: _onProjectChanged,
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    ElevatedButton(
+                      onPressed: _saving ? null : _onSubmit,
+                      child: _saving
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(_ctaLabel),
+                    ),
+                    if (_isEditing) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _saving ? null : _onDelete,
+                        child: Text(
+                          'Eliminar este movimiento',
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
                 ),
-                const SizedBox(height: 4),
-              ],
-              Text(
-                _isEditing ? 'Editar movimiento' : 'Nuevo movimiento',
-                style: theme.textTheme.titleMedium,
               ),
-              const SizedBox(height: 16),
-              _DirectionSelector(
-                direction: _direction,
-                enabled: !_saving,
-                onChanged: _onDirectionChanged,
-              ),
-              const SizedBox(height: 16),
-              _AmountHero(
-                controller: _amountController,
-                direction: _direction,
-                enabled: !_saving,
-              ),
-              const SizedBox(height: 12),
-              _DateField(
-                formattedDate: formatHumanDate(_selectedDate ?? _now),
-                enabled: !_saving,
-                onTap: _pickDate,
-              ),
-              const SizedBox(height: 12),
-              _DescriptionField(
-                controller: _descriptionController,
-                enabled: !_saving,
-              ),
-              const SizedBox(height: 12),
-              if (_incomeLocked)
-                const _LinkedIncomeCard(label: 'Vinculado a este ingreso')
-              else if (widget.entry?.incomeId != null)
-                const _LinkedIncomeCard(label: 'Vinculado a un ingreso')
-              else
-                _IncomeLinkField(
-                  now: _now,
-                  selectedIncomeId: _incomeId,
-                  enabled: !_saving,
-                  onChanged: _onIncomeChanged,
-                ),
-              if (_needsProjectPick) ...[
-                const SizedBox(height: 12),
-                _ProjectSelector(
-                  selectedProjectId: _projectId,
-                  enabled: !_saving,
-                  onChanged: _onProjectChanged,
-                ),
-              ],
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _saving ? null : _onSubmit,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(_ctaLabel),
-              ),
-              if (_isEditing) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _saving ? null : _onDelete,
-                  child: Text(
-                    'Eliminar este movimiento',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -499,6 +526,7 @@ class _AmountHero extends StatelessWidget {
               ),
               inputFormatters: [CurrencyTextInputFormatter()],
               autofocus: true,
+              textInputAction: TextInputAction.next,
               enabled: enabled,
               validator: FormValidators.amount,
             ),
@@ -528,12 +556,12 @@ class _AmountHero extends StatelessWidget {
 /// Campo de fecha read-only con display humanizado.
 class _DateField extends StatelessWidget {
   const new({
-    required this.formattedDate,
+    required this.controller,
     required this.enabled,
     required this.onTap,
   });
 
-  final String formattedDate;
+  final TextEditingController controller;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -544,7 +572,7 @@ class _DateField extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
         child: TextFormField(
-          initialValue: formattedDate,
+          controller: controller,
           readOnly: true,
           decoration: const InputDecoration(
             labelText: 'Fecha',

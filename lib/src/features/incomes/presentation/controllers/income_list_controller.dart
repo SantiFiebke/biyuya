@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:biyuya/src/core/utils/request_guard.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
+import 'package:biyuya/src/features/incomes/domain/income_merge.dart';
+import 'package:biyuya/src/features/incomes/presentation/controllers/income_controller.dart';
 import 'package:biyuya/src/features/incomes/provider/income_repository_provider.dart';
 import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart';
 import 'package:equatable/equatable.dart';
@@ -183,7 +185,7 @@ class IncomeListController extends _$IncomeListController with RequestGuard {
     result.when(
       (page) {
         state = state.copyWith(
-          items: _mergePending(pending, page),
+          items: _withoutPendingDeletes(_mergePending(pending, page)),
           hasMore: page.length == pageSize,
           offset: page.length,
           isLoadingMore: false,
@@ -235,7 +237,7 @@ class IncomeListController extends _$IncomeListController with RequestGuard {
     result.when(
       (page) {
         state = state.copyWith(
-          items: [...state.items, ...page],
+          items: [...state.items, ..._withoutPendingDeletes(page)],
           hasMore: page.length == pageSize,
           offset: state.offset + page.length,
           isLoadingMore: false,
@@ -277,6 +279,48 @@ class IncomeListController extends _$IncomeListController with RequestGuard {
   /// householdId de la sesión; null si no hay sesión/household (lista vacía).
   int? _householdId() =>
       ref.read(authSessionControllerProvider).value?.householdIdValue;
+
+  /// Quita la fila [id] del estado ya, sin red y sin tocar filtros, `offset` ni
+  /// `hasMore`. El tile usa `onDismissed`: un Dismissible despedido que siga en
+  /// el árbol tira assert, así que la fila tiene que salir en este frame.
+  void hideRow(int id) {
+    if (!ref.mounted) {
+      return;
+    }
+    state = state.copyWith(
+      items: state.items.where((e) => e.id != id).toList(),
+    );
+  }
+
+  /// Reinserta [income] ordenado por fecha y sin duplicar su id, sin red: el
+  /// undo y el commit fallido offline no pueden depender del `refresh()` para
+  /// recuperar la fila.
+  void restoreRow(Income income) {
+    if (!ref.mounted) {
+      return;
+    }
+    final withoutRow = state.items.where((e) => e.id != income.id).toList();
+    state = state.copyWith(items: mergeIncomesByDateDesc(withoutRow, [income]));
+  }
+
+  /// Quita las filas cuyo borrado diferido sigue abierto en
+  /// [IncomeController]: el refresh traería la fila de vuelta desde el
+  /// servidor mientras la ventana de undo corre.
+  ///
+  /// Solo filtra `items`: `offset`/`hasMore` siguen contando filas del
+  /// servidor, así que la paginación no se corta por las filas ocultas.
+  List<Income> _withoutPendingDeletes(List<Income> items) {
+    if (!ref.read(incomeControllerProvider.exists)) {
+      return items;
+    }
+    final pending = ref
+        .read(incomeControllerProvider.notifier)
+        .pendingDeleteIds;
+    if (pending.isEmpty) {
+      return items;
+    }
+    return items.where((e) => !pending.contains(e.id)).toList();
+  }
 
   /// Pendientes (outbox) primero + página del servidor, sin duplicar filas que
   /// ya están en el outbox por `clientId`.

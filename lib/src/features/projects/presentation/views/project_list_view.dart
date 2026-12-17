@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
@@ -74,14 +75,16 @@ class _ProjectListViewState extends ConsumerState<ProjectListView> {
       appBar: AppBar(title: const Text('Metas')),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
+        tooltip: 'Nueva meta',
         onPressed: _createProject,
         icon: const Icon(Icons.add),
         label: const Text('Nueva meta'),
       ),
       body: overviews.when(
         loading: () => const _ProjectsLoading(),
-        error: (_, _) => ErrorView(
+        error: (error, _) => ErrorView(
           title: 'No se pudieron cargar tus metas',
+          message: friendlyError(error),
           retryLabel: 'Reintentar',
           onRetry: () => ref.invalidate(projectsOverviewProvider),
         ),

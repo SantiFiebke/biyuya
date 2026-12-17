@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
+import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
 import 'package:biyuya/src/features/incomes/presentation/controllers/income_controller.dart';
-import 'package:biyuya/src/features/incomes/presentation/controllers/income_list_controller.dart';
 import 'package:biyuya/src/features/incomes/presentation/widgets/assign_to_goal_button.dart';
 import 'package:biyuya/src/features/incomes/provider/income_by_id_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
@@ -29,7 +29,9 @@ class IncomeDetailView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = incomeId;
     if (id == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const _DetailScaffold(
+        child: Center(child: CircularProgressIndicator()),
+      );
     }
 
     // Lazy load: trigger when view mounts and re-subscribes on id change.
@@ -48,21 +50,43 @@ class IncomeDetailView extends ConsumerWidget {
     return incomeAsync.when(
       data: (income) {
         if (income == null) {
-          return const Scaffold(
-            body: Center(child: Text('Ingreso no encontrado')),
+          return _DetailScaffold(
+            child: EmptyView(
+              title: 'Ingreso no encontrado',
+              message: 'Puede que ya no exista o se haya eliminado',
+              actionLabel: 'Volver',
+              onAction: () => context.pop(),
+            ),
           );
         }
         return _DetailViewContent(income: income);
       },
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (_, _) => Scaffold(
-        body: ErrorView(
+      loading: () => const _DetailScaffold(
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => _DetailScaffold(
+        child: ErrorView(
           title: 'No se pudo cargar el ingreso',
+          message: friendlyError(error),
           retryLabel: 'Reintentar',
           onRetry: () => ref.invalidate(incomeByIdProvider(id: id)),
         ),
       ),
+    );
+  }
+}
+
+/// AppBar + body shell shared by the loading, not-found and error states.
+class _DetailScaffold extends StatelessWidget {
+  const new({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Detalle del ingreso')),
+      body: child,
     );
   }
 }
@@ -180,30 +204,40 @@ class _DeleteButton extends ConsumerWidget {
     return IconButton(
       icon: const Icon(Icons.delete_outline),
       tooltip: 'Eliminar',
-      onPressed: () async {
-        final confirmed = await showConfirmActionDialog(
-          context: context,
-          title: 'Eliminar ingreso',
-          content:
-              '¿Estás segura de que querés eliminar este ingreso de \$${income.amount.toStringAsFixed(2)}?',
-          confirmLabel: 'Eliminar',
-          isDestructive: true,
-        );
-        if (!confirmed || !context.mounted) {
-          return;
-        }
-        final ok = await ref
-            .read(incomeControllerProvider.notifier)
-            .deleteIncome(id: income.id);
-        if (!ok || !context.mounted) {
-          return;
-        }
-        unawaited(ref.read(incomeListControllerProvider.notifier).refresh());
-        context
-          ..showSuccessSnackBar('Ingreso eliminado')
-          ..pop();
-      },
+      onPressed: () => unawaited(_delete(context, ref)),
     );
+  }
+
+  /// Borrado diferido sin diálogo: la fila desaparece ya y el commit real
+  /// ocurre al vencer la ventana de undo.
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await ref
+        .read(incomeControllerProvider.notifier)
+        .deleteIncome(id: income.id);
+    if (!context.mounted) {
+      return;
+    }
+    if (!ok) {
+      context.showErrorSnackBar(
+        'No se pudo eliminar el ingreso. Intentá de nuevo.',
+      );
+      return;
+    }
+    // El snackbar se muestra antes del pop: ScaffoldMessenger.of devuelve el
+    // messenger raíz, así que sobrevive al cierre de la ruta. El WidgetRef de
+    // esta ruta no: el container es lo que queda vivo para releer el provider
+    // al tocar Deshacer (el notifier capturado puede estar ya descartado).
+    final container = ProviderScope.containerOf(context, listen: false);
+    context
+      ..showUndoSnackBar(
+        'Ingreso eliminado',
+        () => unawaited(
+          container
+              .read(incomeControllerProvider.notifier)
+              .undoDelete(income.id),
+        ),
+      )
+      ..pop();
   }
 }
 

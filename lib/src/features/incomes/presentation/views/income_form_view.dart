@@ -31,6 +31,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _dateController;
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
 
@@ -53,6 +54,9 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
     );
     _selectedCategoryId = income?.categoryId ?? widget.initialCategoryId;
     _selectedDate = income?.date ?? DateTime.now();
+    _dateController = TextEditingController(
+      text: formatHumanDate(_selectedDate),
+    );
   }
 
   void _onCategoryIdChanged(int? id) {
@@ -90,6 +94,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _dateController.dispose();
     super.dispose();
   }
 
@@ -102,6 +107,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
       locale: const Locale('es', 'AR'),
     );
     if (picked != null && mounted) {
+      _dateController.text = formatHumanDate(picked);
       setState(() => _selectedDate = picked);
     }
   }
@@ -182,6 +188,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
         title: Text(isEditing ? 'Editar ingreso' : 'Nuevo ingreso'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
+          tooltip: 'Volver',
           onPressed: _close,
         ),
       ),
@@ -213,7 +220,7 @@ class _IncomeFormViewState extends ConsumerState<IncomeFormView> {
                     vertical: 4,
                   ),
                   child: _DateField(
-                    formattedDate: formatHumanDate(_selectedDate),
+                    controller: _dateController,
                     enabled: !_saving,
                     onTap: _pickDate,
                   ),
@@ -375,6 +382,7 @@ class _AmountHero extends StatelessWidget {
                 decimal: true,
               ),
               inputFormatters: [CurrencyTextInputFormatter()],
+              textInputAction: TextInputAction.next,
               autofocus: true,
               enabled: !saving,
               validator: FormValidators.amount,
@@ -389,19 +397,19 @@ class _AmountHero extends StatelessWidget {
 /// Campo de fecha con display humanizado.
 class _DateField extends StatelessWidget {
   const new({
-    required this.formattedDate,
+    required this.controller,
     required this.enabled,
     required this.onTap,
   });
 
-  final String formattedDate;
+  final TextEditingController controller;
   final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
-      initialValue: formattedDate,
+      controller: controller,
       readOnly: true,
       decoration: const InputDecoration(
         labelText: 'Fecha',

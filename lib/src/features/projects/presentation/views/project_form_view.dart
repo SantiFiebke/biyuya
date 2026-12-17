@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/core/presentation/widgets/color_picker_row.dart';
 import 'package:biyuya/src/core/presentation/widgets/icon_picker_grid.dart';
@@ -193,7 +194,10 @@ class _ProjectFormViewState extends ConsumerState<ProjectFormView> {
         ..showSuccessSnackBar(isEditing ? 'Meta actualizada' : 'Meta creada')
         ..pop();
     } else {
-      context.showErrorSnackBar('Error al guardar la meta');
+      final error = ref.read(projectControllerProvider).error;
+      context.showErrorSnackBar(
+        error == null ? 'No se pudo guardar la meta' : friendlyError(error),
+      );
     }
   }
 
@@ -275,6 +279,7 @@ class _NameCard extends StatelessWidget {
             prefixIcon: Icon(Icons.label_outline),
           ),
           textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
           maxLength: FormValidators.nameMaxLength,
           enabled: enabled,
           validator: FormValidators.name,
@@ -305,6 +310,7 @@ class _TargetAmountCard extends StatelessWidget {
             helperMaxLines: 2,
           ),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.next,
           inputFormatters: [CurrencyTextInputFormatter()],
           enabled: enabled,
           validator: _optionalAmountValidator,

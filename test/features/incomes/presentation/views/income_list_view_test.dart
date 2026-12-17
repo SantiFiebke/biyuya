@@ -1,11 +1,19 @@
+import 'dart:async';
+
+import 'package:biyuya/src/core/network/connectivity_provider.dart';
 import 'package:biyuya/src/core/presentation/widgets/duplicate_warning_badge.dart';
 import 'package:biyuya/src/core/presentation/widgets/pending_badge.dart';
+import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
+import 'package:biyuya/src/features/incomes/data/local/pending_income_store.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
+import 'package:biyuya/src/features/incomes/domain/repositories/income_repository_base.dart';
 import 'package:biyuya/src/features/incomes/presentation/controllers/income_controller.dart';
 import 'package:biyuya/src/features/incomes/presentation/controllers/income_list_controller.dart';
 import 'package:biyuya/src/features/incomes/presentation/views/income_list_view.dart';
+import 'package:biyuya/src/features/incomes/provider/income_repository_provider.dart';
+import 'package:biyuya/src/features/incomes/provider/income_sync_providers.dart';
 import 'package:biyuya/src/navigation/presentation/widgets/movimientos_segmented.dart';
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:flutter/services.dart' show SystemChannels;
@@ -13,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:multiple_result/multiple_result.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart' show Override;
 
 import '../../../../helpers/test_helpers.dart';
@@ -134,12 +143,108 @@ class _FakeIncomeListController extends IncomeListController {
       setFilters(clearCategory: true, clearDates: true, clearUser: true);
 }
 
+class _RealFlowIncomeRepository implements IncomeRepositoryBase {
+  new(this.rows);
+
+  final List<Income> rows;
+  final List<int> deleteCalls = [];
+
+  @override
+  Future<Result<List<Income>, IncomeFailure>> getIncomes({
+    required int householdId,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<List<Income>, IncomeFailure>> getIncomesByMonth({
+    required int householdId,
+    required int year,
+    required int month,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<List<Income>, IncomeFailure>> getIncomesPage({
+    required int householdId,
+    required int limit,
+    required int offset,
+    int? categoryId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? userUuid,
+  }) async => Success(rows);
+
+  @override
+  Future<Result<Income, IncomeFailure>> createIncome({
+    required double amount,
+    required DateTime date,
+    required int householdId,
+    required int categoryId,
+    required String userUuid,
+    String? description,
+    String? clientId,
+  }) async => const Error(IncomeFailure('not implemented'));
+
+  @override
+  Future<Result<Income, IncomeFailure>> updateIncome({
+    required int id,
+    required double amount,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+  }) async => const Error(IncomeFailure('not implemented'));
+
+  @override
+  Future<Result<void, IncomeFailure>> deleteIncome({required int id}) async {
+    deleteCalls.add(id);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<Income?, IncomeFailure>> getIncomeById({
+    required int id,
+  }) async => const Error(IncomeFailure('not implemented'));
+}
+
+class _InMemoryPendingIncomeStore extends PendingIncomeStore {
+  final List<Income> items = [];
+
+  @override
+  Future<List<Income>> load() async => List.of(items);
+
+  @override
+  Future<void> save(List<Income> pending) async {
+    items
+      ..clear()
+      ..addAll(pending);
+  }
+
+  @override
+  Future<void> add(Income income) async => items.add(income);
+
+  @override
+  Future<void> remove(String clientId) async =>
+      items.removeWhere((e) => e.clientId == clientId);
+
+  @override
+  Future<void> clear() async => items.clear();
+}
+
 class _RecordingIncomeController extends IncomeController {
-  new(this.source);
+  new(
+    this.source, {
+    this.onDeleted,
+    List<int>? deletedIds,
+    List<int>? undoneIds,
+    Map<int, Income>? removed,
+  }) : deletedIds = deletedIds ?? <int>[],
+       undoneIds = undoneIds ?? <int>[],
+       _removed = removed ?? <int, Income>{};
 
   /// Shared with the list fake so the post-delete refresh re-reads it.
   final List<Income> source;
-  final List<int> deletedIds = [];
+  final Future<void> Function()? onDeleted;
+  final List<int> deletedIds;
+  final List<int> undoneIds;
+  final Map<int, Income> _removed;
 
   @override
   AsyncValue<List<Income>> build() => AsyncData(List.of(source));
@@ -147,9 +252,25 @@ class _RecordingIncomeController extends IncomeController {
   @override
   Future<bool> deleteIncome({required int id}) async {
     deletedIds.add(id);
-    source.removeWhere((income) => income.id == id);
+    final index = source.indexWhere((income) => income.id == id);
+    if (index != -1) {
+      _removed[id] = source.removeAt(index);
+    }
     state = AsyncData(List.of(source));
+    await onDeleted?.call();
     return true;
+  }
+
+  @override
+  Future<void> undoDelete(int id) async {
+    undoneIds.add(id);
+    final restored = _removed.remove(id);
+    if (restored != null) {
+      source.add(restored);
+      source.sort((a, b) => b.date.compareTo(a.date));
+    }
+    state = AsyncData(List.of(source));
+    await onDeleted?.call();
   }
 }
 
@@ -241,7 +362,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('displays category and month filter chips', (tester) async {
+    testWidgets('displays category and date filter chips', (tester) async {
       await tester.pumpWidget(
         _wrap(
           child: const IncomeListView(),
@@ -255,7 +376,9 @@ void main() {
 
       expect(find.byType(FilterChip), findsNWidgets(2));
       expect(find.text('Categoría'), findsOneWidget);
-      expect(find.text('Mes'), findsOneWidget);
+      expect(find.text('Fecha'), findsOneWidget);
+      // The month sheet is gone: filtering is a date range.
+      expect(find.text('Mes'), findsNothing);
       // Income list has no member filter (household-wide view).
       expect(find.text('Usuario'), findsNothing);
       // Nor debt settlement (expenses-only feature).
@@ -418,7 +541,7 @@ void main() {
       expect(find.text('Limpiar'), findsOneWidget);
     });
 
-    testWidgets('month filter applies and marks the chip selected', (
+    testWidgets('date chip opens the date range picker, not the month sheet', (
       tester,
     ) async {
       final now = DateTime.now();
@@ -429,20 +552,6 @@ void main() {
           description: 'Sueldo de este mes',
           categoryId: 2,
         ),
-      ];
-      const monthNames = [
-        'enero',
-        'febrero',
-        'marzo',
-        'abril',
-        'mayo',
-        'junio',
-        'julio',
-        'agosto',
-        'septiembre',
-        'octubre',
-        'noviembre',
-        'diciembre',
       ];
 
       await tester.pumpWidget(
@@ -456,38 +565,41 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Mes'));
+      await tester.tap(find.text('Fecha'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Filtrar por mes'), findsOneWidget);
-      expect(find.text('Todos los meses'), findsOneWidget);
-
-      await tester.tap(
-        find.text('${monthNames[now.month - 1]} ${now.year}').last,
-      );
-      await tester.pumpAndSettle();
-
-      final monthChip = tester.widget<FilterChip>(
-        find.widgetWithText(FilterChip, 'Mes'),
-      );
-      expect(monthChip.selected, isTrue);
-      expect(find.text('Limpiar'), findsOneWidget);
-      expect(find.text('Sueldo de este mes'), findsOneWidget);
+      expect(find.byType(DateRangePickerDialog), findsOneWidget);
+      // The orphan month filter is gone.
+      expect(find.text('Filtrar por mes'), findsNothing);
+      expect(find.text('Todos los meses'), findsNothing);
     });
 
-    testWidgets('delete from the tile menu asks for confirmation and removes', (
+    testWidgets('delete from the tile menu removes directly with undo', (
       tester,
     ) async {
       final source = List<Income>.of(_testIncomes);
-      final fake = _RecordingIncomeController(source);
+      final listFake = _FakeIncomeListController(source);
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      final removed = <int, Income>{};
+      IncomeController make() => _RecordingIncomeController(
+        source,
+        onDeleted: listFake.refresh,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+        removed: removed,
+      );
       await tester.pumpWidget(
         _wrap(
           child: const IncomeListView(),
-          overrides: _overrides(
-            incomes: source,
-            categories: _testCategories,
-            controller: () => fake,
-          ),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            incomeListControllerProvider.overrideWith(() => listFake),
+            incomeControllerProvider.overrideWith(make),
+            navigatorProvider.overrideWithValue(FakeNavigator()),
+          ],
         ),
       );
       await tester.pumpAndSettle();
@@ -499,14 +611,119 @@ void main() {
       await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Eliminar ingreso'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Eliminar'));
-      await tester.pumpAndSettle();
-
-      expect(fake.deletedIds, [1]);
+      // No confirmation dialog: direct delete + undo snackbar.
+      expect(find.text('Eliminar ingreso'), findsNothing);
+      expect(deletedIds, [1]);
+      expect(find.text('Ingreso eliminado'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
       expect(find.text('Sueldo julio'), findsNothing);
       expect(find.text('Freelance'), findsOneWidget);
     });
+
+    testWidgets('Deshacer re-reads the provider and restores the income', (
+      tester,
+    ) async {
+      final source = List<Income>.of(_testIncomes);
+      final listFake = _FakeIncomeListController(source);
+      final deletedIds = <int>[];
+      final undoneIds = <int>[];
+      final removed = <int, Income>{};
+      IncomeController make() => _RecordingIncomeController(
+        source,
+        onDeleted: listFake.refresh,
+        deletedIds: deletedIds,
+        undoneIds: undoneIds,
+        removed: removed,
+      );
+      await tester.pumpWidget(
+        _wrap(
+          child: const IncomeListView(),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            incomeListControllerProvider.overrideWith(() => listFake),
+            incomeControllerProvider.overrideWith(make),
+            navigatorProvider.overrideWithValue(FakeNavigator()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eliminar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sueldo julio'), findsNothing);
+
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(undoneIds, [1]);
+      // Regression TASK-016: the undo callback must re-read the provider; the
+      // notifier captured before the snackbar is disposed and would throw
+      // UnmountedRefException instead of restoring the row.
+      expect(find.text('Sueldo julio'), findsOneWidget);
+      expect(find.text('Freelance'), findsOneWidget);
+    });
+  });
+
+  group('Real controllers swipe delete', () {
+    testWidgets(
+      'swipe hides the row in the same frame without Dismissible assert',
+      (tester) async {
+        final repo = _RealFlowIncomeRepository(List.of(_testIncomes));
+        await tester.pumpWidget(
+          _wrap(
+            child: const IncomeListView(),
+            overrides: [
+              categoryControllerProvider.overrideWithValue(
+                AsyncData<List<Category>>(_testCategories),
+              ),
+              incomeRepositoryProvider.overrideWithValue(repo),
+              pendingIncomeStoreProvider.overrideWithValue(
+                _InMemoryPendingIncomeStore(),
+              ),
+              authSessionControllerProvider.overrideWith(
+                FakeAuthSessionController.new,
+              ),
+              isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
+              navigatorProvider.overrideWithValue(FakeNavigator()),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Sueldo julio'), findsOneWidget);
+
+        // Regresión FIX-5: la vista solo hace `ref.read` del controller. Con
+        // keepAlive la ventana de undo sobrevive sin listener explícito.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(IncomeListView)),
+        );
+
+        await tester.drag(
+          find.byType(Dismissible).first,
+          const Offset(-500, 0),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          container.read(incomeControllerProvider.notifier).pendingDeleteIds,
+          contains(1),
+        );
+        expect(
+          container.read(incomeListControllerProvider).items.map((e) => e.id),
+          isNot(contains(1)),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Sueldo julio'), findsNothing);
+        expect(find.text('Ingreso eliminado'), findsOneWidget);
+        expect(find.text('Deshacer'), findsOneWidget);
+        // Deferred: no repository delete until the undo window expires.
+        expect(repo.deleteCalls, isEmpty);
+      },
+    );
   });
 
   group('IncomeListView pending sync UI', () {
@@ -559,33 +776,38 @@ void main() {
       expect(find.text('pendiente'), findsNothing);
     });
 
-    testWidgets('shows "Reintentar sync" when a pending income exists', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const IncomeListView(),
-          overrides: _overrides(
-            incomes: [synced, pending],
-            categories: _testCategories,
+    testWidgets(
+      'shows "Reintentar sincronización" when a pending income exists',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const IncomeListView(),
+            overrides: _overrides(
+              incomes: [synced, pending],
+              categories: _testCategories,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Reintentar sync'), findsOneWidget);
-    });
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Reintentar sincronización'), findsOneWidget);
+      },
+    );
 
-    testWidgets('hides "Reintentar sync" when all incomes are synced', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const IncomeListView(),
-          overrides: _overrides(incomes: [synced], categories: _testCategories),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Reintentar sync'), findsNothing);
-    });
+    testWidgets(
+      'hides "Reintentar sincronización" when all incomes are synced',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const IncomeListView(),
+            overrides: _overrides(
+              incomes: [synced],
+              categories: _testCategories,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Reintentar sincronización'), findsNothing);
+      },
+    );
   });
 }

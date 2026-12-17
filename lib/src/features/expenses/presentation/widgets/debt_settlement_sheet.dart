@@ -1,4 +1,5 @@
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/expenses/domain/debt_settlement.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,51 +28,48 @@ class DebtSettlementSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (transfers.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Text('Ya están a mano este mes', textAlign: TextAlign.center),
-      );
-    }
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-          child: Text(
-            'Liquidación de deudas',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
+        SheetHeader(
+          title: 'Liquidación de deudas',
+          onClose: () => Navigator.pop(context),
         ),
-        const Divider(height: 1),
-        ...transfers.map(
-          (transfer) => ListTile(
-            leading: const Icon(Icons.swap_horiz),
-            title: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    '${transfer.fromName} debe transferir',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+        if (transfers.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Ya están a mano este mes',
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          ...transfers.map(
+            (transfer) => ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${transfer.fromName} debe transferir',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                AmountText(amount: transfer.amount),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    'a ${transfer.toName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 4),
+                  AmountText(amount: transfer.amount),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'a ${transfer.toName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static long-press shortcut: "Nuevo gasto" → DeepLinkHandlerActivity (biyuya://expense/new). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_add"
+        android:shortcutDisabledMessage="@string/shortcut_new_expense_disabled"
+        android:shortcutId="new_expense"
+        android:shortcutLongLabel="@string/shortcut_new_expense_long"
+        android:shortcutShortLabel="@string/shortcut_new_expense_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="biyuya://expense/new"
+            android:targetClass="com.sdx.biyuya.DeepLinkHandlerActivity"
+            android:targetPackage="com.sdx.biyuya" />
+    </shortcut>
+</shortcuts>

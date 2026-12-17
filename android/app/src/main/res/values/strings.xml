@@ -1,3 +1,28 @@
 <resources>
     <string name="widget_expense_description">Registra un gasto rápido desde tu pantalla de inicio</string>
+
+    <!-- Widget -->
+    <string name="widget_label_daily_total">GASTADO HOY</string>
+    <string name="widget_amount_placeholder">$0</string>
+    <string name="widget_add_button">+ Nuevo gasto</string>
+    <string name="widget_add_content_description">Nuevo gasto</string>
+    <string name="widget_amount_content_description">Gastado hoy: %1$s</string>
+    <string name="widget_empty_title">Sin gastos hoy</string>
+    <string name="widget_empty_hint">Agregá tu primer gasto</string>
+    <string name="widget_empty_content_description">Sin gastos hoy. Agregá tu primer gasto.</string>
+
+    <!-- Widget configuration -->
+    <string name="widget_config_title">Configurar widget</string>
+    <string name="widget_config_show_categories">Mostrar categorías destacadas</string>
+    <string name="widget_config_count_label">Cantidad de categorías</string>
+    <string name="widget_config_count_1">1</string>
+    <string name="widget_config_count_2">2</string>
+    <string name="widget_config_count_3">3</string>
+    <string name="widget_config_count_4">4</string>
+    <string name="widget_config_save">Guardar</string>
+
+    <!-- App shortcuts -->
+    <string name="shortcut_new_expense_short">Nuevo gasto</string>
+    <string name="shortcut_new_expense_long">Agregar un nuevo gasto</string>
+    <string name="shortcut_new_expense_disabled">Shortcut no disponible</string>
 </resources>

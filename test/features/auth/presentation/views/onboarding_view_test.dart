@@ -23,9 +23,20 @@ class _NoopOnboardingController extends OnboardingController {
   Future<void> joinExistingHousehold(String inviteCode) async {}
 }
 
-List<Override> _overrides() => [
+class _RecordingAuthSession extends FakeAuthSessionController {
+  int signOutCalls = 0;
+
+  @override
+  Future<void> signOut() async {
+    signOutCalls++;
+  }
+}
+
+List<Override> _overrides({_RecordingAuthSession? session}) => [
   onboardingControllerProvider.overrideWith(_NoopOnboardingController.new),
-  authSessionControllerProvider.overrideWith(FakeAuthSessionController.new),
+  authSessionControllerProvider.overrideWith(
+    () => session ?? _RecordingAuthSession(),
+  ),
 ];
 
 void main() {
@@ -44,7 +55,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Configurar Hogar'), findsOneWidget);
+      expect(find.text('Configurar hogar'), findsOneWidget);
       expect(find.byType(CreateHouseholdForm), findsOneWidget);
       expect(find.byType(JoinHouseholdForm), findsNothing);
     }, timeout: const Timeout(Duration(seconds: 30)));
@@ -63,18 +74,50 @@ void main() {
       expect(find.text('Código de invitación'), findsOneWidget);
     }, timeout: const Timeout(Duration(seconds: 30)));
 
-    testWidgets('back arrow opens logout confirm dialog', (tester) async {
+    testWidgets('back navigation does not log out; the AppBar action does', (
+      tester,
+    ) async {
+      final session = _RecordingAuthSession();
       await tester.pumpWidget(
-        wrapTest(child: const OnboardingView(), overrides: _overrides()),
+        wrapTest(
+          child: const OnboardingView(),
+          overrides: _overrides(session: session),
+        ),
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.arrow_back));
+      // No back arrow: popping onboarding no longer triggers a logout prompt.
+      expect(find.byIcon(Icons.arrow_back), findsNothing);
+      expect(session.signOutCalls, 0);
+
+      await tester.tap(find.byTooltip('Cerrar sesión'));
       await tester.pumpAndSettle();
 
+      expect(find.text('¿Querés cerrar sesión?'), findsOneWidget);
       expect(find.text('Cerrar sesión'), findsWidgets);
-      expect(find.text('¿Seguro que deseas cerrar sesión?'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Cancelar'), findsOneWidget);
+      expect(session.signOutCalls, 0);
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    testWidgets('confirming logout calls signOut', (tester) async {
+      final session = _RecordingAuthSession();
+      await tester.pumpWidget(
+        wrapTest(
+          child: const OnboardingView(),
+          overrides: _overrides(session: session),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Cerrar sesión'));
+      await tester.pumpAndSettle();
+
+      // The dialog's confirm button shares the label with the AppBar tooltip;
+      // the FilledButton is the dialog action.
+      await tester.tap(find.widgetWithText(TextButton, 'Cerrar sesión').last);
+      await tester.pumpAndSettle();
+
+      expect(session.signOutCalls, 1);
     }, timeout: const Timeout(Duration(seconds: 30)));
   });
 }

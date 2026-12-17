@@ -1,6 +1,8 @@
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
 import 'package:biyuya/src/features/expenses/provider/expenses_by_month_provider.dart';
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
@@ -99,26 +101,16 @@ class _InsightComparisonContent extends StatelessWidget {
       expand: false,
       builder: (_, scrollController) => Column(
         children: [
-          UnconstrainedBox(
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.onSurfaceVariant
-                    .withAlpha(80),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+          SheetHeader(
+            title: insight.categoryName,
+            onClose: () => Navigator.of(context).pop(),
           ),
-          _InsightComparisonHeader(insight: insight),
-          const Divider(height: 24),
+          _InsightComparisonSummary(insight: insight),
           Expanded(
             child: CustomScrollView(
               controller: scrollController,
               slivers: [
                 ..._currentExpensesSlivers(
-                  context: context,
                   title: 'Este mes',
                   expenses: current,
                   tags: tags,
@@ -142,7 +134,6 @@ class _InsightComparisonContent extends StatelessWidget {
 
   // Inline sliver lists — behaviour-preserving extract of former helpers.
   List<Widget> _currentExpensesSlivers({
-    required BuildContext context,
     required String title,
     required List<Expense> expenses,
     required Map<int, Set<ExpenseDiffTag>> tags,
@@ -152,9 +143,9 @@ class _InsightComparisonContent extends StatelessWidget {
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
-          child: _SectionTitle(
+          child: SectionHeader(
             title: title,
-            amount: expenses.isEmpty ? null : subtotal,
+            action: expenses.isEmpty ? null : AmountText(amount: subtotal),
           ),
         ),
       ),
@@ -184,9 +175,9 @@ class _InsightComparisonContent extends StatelessWidget {
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
-          child: _SectionTitle(
+          child: SectionHeader(
             title: title,
-            amount: expenses.isEmpty ? null : subtotal,
+            action: expenses.isEmpty ? null : AmountText(amount: subtotal),
           ),
         ),
       ),
@@ -260,7 +251,8 @@ class _ExpenseRow extends StatelessWidget {
   }
 }
 
-class _InsightComparisonHeader extends StatelessWidget {
+/// "Este mes X vs Y" + variación, debajo del [SheetHeader].
+class _InsightComparisonSummary extends StatelessWidget {
   const new({required this.insight});
 
   final Insight insight;
@@ -281,35 +273,27 @@ class _InsightComparisonHeader extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 16, end: 16),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CategoryAvatar(icon: icon, color: color),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(insight.categoryName, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text('Este mes ', style: muted),
-                    AmountText(
-                      amount: insight.currentAmount,
-                      style: theme.textTheme.bodySmall,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    Text(' vs ', style: muted),
-                    AmountText(
-                      amount: insight.previousAmount,
-                      style: theme.textTheme.bodySmall,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
+                Text('Este mes ', style: muted),
+                AmountText(
+                  amount: insight.currentAmount,
+                  style: theme.textTheme.bodySmall,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                Text(' vs ', style: muted),
+                AmountText(
+                  amount: insight.previousAmount,
+                  style: theme.textTheme.bodySmall,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
             ),
@@ -338,35 +322,6 @@ class _InsightComparisonHeader extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const new({required this.title, this.amount});
-
-  final String title;
-
-  /// Section subtotal; null for an empty section (no amount to show).
-  final double? amount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        if (amount != null)
-          AmountText(
-            amount: amount!,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-      ],
     );
   }
 }

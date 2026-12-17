@@ -3,7 +3,7 @@
 // `signOut()` and `deleteAccount()` both run `_resetSessionState()`, which
 // must (1) invalidate the session-scoped providers (incl. household-scoped
 //     project data), (2) invalidate
-// `pendingDeepLinkProvider`, (3) reset the theme to light + drop the
+// `pendingDeepLinkProvider`, (3) reset the theme to system + drop the
 // `theme_mode` SharedPreferences key, and (4) clear the pending-expense/income/
 // contribution outboxes + the `cached_categories` CategoryCache + the
 // `cached_household`/`cached_household_members` HouseholdCache. Every part has
@@ -369,7 +369,10 @@ void main() {
       ..read(householdNameProvider);
     await pumpEventQueue();
 
-    await container.read(themeProvider.notifier).loadSaved();
+    final seededThemePrefs = await SharedPreferences.getInstance();
+    container.read(themeProvider.notifier).state = themeModeFromPrefs(
+      seededThemePrefs,
+    );
 
     // Pending deep link must be invalidated by the reset too. Reading it
     // first keeps the keepAlive element alive so a missing invalidate leaves
@@ -552,8 +555,8 @@ void main() {
     }
     expect(
       container.read(themeProvider),
-      ThemeMode.light,
-      reason: 'theme not reset to light by $action',
+      ThemeMode.system,
+      reason: 'theme not reset to system by $action',
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -675,7 +678,10 @@ void main() {
       c.listen(authSessionControllerProvider, (_, _) {});
       auth.add(signedInUser);
       await pumpEventQueue();
-      await c.read(themeProvider.notifier).loadSaved();
+      final seededThemePrefs = await SharedPreferences.getInstance();
+      c.read(themeProvider.notifier).state = themeModeFromPrefs(
+        seededThemePrefs,
+      );
 
       final prefs = await SharedPreferences.getInstance();
       expect(
@@ -1004,7 +1010,10 @@ void main() {
         ..read(householdMembersProvider)
         ..read(householdNameProvider);
       await pumpEventQueue();
-      await cold.read(themeProvider.notifier).loadSaved();
+      final seededThemePrefs = await SharedPreferences.getInstance();
+      cold.read(themeProvider.notifier).state = themeModeFromPrefs(
+        seededThemePrefs,
+      );
 
       final prefs = await SharedPreferences.getInstance();
       expect(
@@ -1100,8 +1109,8 @@ void main() {
       }
       expect(
         cold.read(themeProvider),
-        ThemeMode.light,
-        reason: 'theme not reset to light on cold-start null',
+        ThemeMode.system,
+        reason: 'theme not reset to system on cold-start null',
       );
       expect(
         prefs.getInt('theme_mode'),

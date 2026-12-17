@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/utils/form_validators.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -31,6 +32,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _dateController;
   DateTime _selectedDate = DateTime.now();
   int? _selectedCategoryId;
   bool _isSubmitting = false;
@@ -54,6 +56,9 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
     );
     _selectedCategoryId = expense?.categoryId ?? widget.initialCategoryId;
     _selectedDate = expense?.date ?? DateTime.now();
+    _dateController = TextEditingController(
+      text: formatHumanDate(_selectedDate),
+    );
   }
 
   void _onCategoryIdChanged(int? id) {
@@ -87,6 +92,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _dateController.dispose();
     super.dispose();
   }
 
@@ -99,6 +105,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
       locale: const Locale('es', 'AR'),
     );
     if (picked != null && mounted) {
+      _dateController.text = formatHumanDate(picked);
       setState(() => _selectedDate = picked);
     }
   }
@@ -156,13 +163,28 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
         );
         _close();
       } else {
-        context.showErrorSnackBar('Error al guardar el gasto');
+        // El controller deja el failure en su estado; traducido a un mensaje
+        // accionable en vez de un texto técnico.
+        final error = ref.read(expenseControllerProvider).error;
+        context.showErrorSnackBar(
+          error == null ? 'Error al guardar el gasto' : friendlyError(error),
+        );
       }
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  /// Envoltorio para slots `VoidCallback`: `_submit` nunca deja escapar el
+  /// Future (future-drop hole).
+  void _submitGuarded() {
+    unawaited(
+      _submit().catchError((Object e, StackTrace st) {
+        debugPrint('Expense submit error: $e\n$st');
+      }),
+    );
   }
 
   @override
@@ -190,6 +212,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
         title: Text(isEditing ? 'Editar gasto' : 'Nuevo gasto'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
+          tooltip: 'Volver',
           onPressed: _close,
         ),
       ),
@@ -221,7 +244,7 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
                     vertical: 4,
                   ),
                   child: _DateField(
-                    formattedDate: formatHumanDate(_selectedDate),
+                    controller: _dateController,
                     enabled: !_saving,
                     onTap: _pickDate,
                   ),
@@ -233,21 +256,13 @@ class _ExpenseFormViewState extends ConsumerState<ExpenseFormView> {
               _DescriptionCard(
                 controller: _descriptionController,
                 enabled: !_saving,
+                onSubmitted: _saving ? null : _submitGuarded,
               ),
               const SizedBox(height: 32),
 
               // ── CTA ──
               ElevatedButton(
-                onPressed: _saving
-                    ? null
-                    : () {
-                        final future = _submit();
-                        unawaited(
-                          future.catchError((Object e, StackTrace st) {
-                            debugPrint('Expense submit error: $e\n$st');
-                          }),
-                        );
-                      },
+                onPressed: _saving ? null : _submitGuarded,
                 child: _saving
                     ? const SizedBox(
                         height: 20,
@@ -304,10 +319,15 @@ class _CategoryCard extends StatelessWidget {
 
 /// Tarjeta de campo de texto para la descripción opcional.
 class _DescriptionCard extends StatelessWidget {
-  const new({required this.controller, required this.enabled});
+  const new({
+    required this.controller,
+    required this.enabled,
+    this.onSubmitted,
+  });
 
   final TextEditingController controller;
   final bool enabled;
+  final VoidCallback? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -328,6 +348,8 @@ class _DescriptionCard extends StatelessWidget {
           maxLines: 3,
           maxLength: FormValidators.descriptionMaxLength,
           textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => onSubmitted?.call(),
           enabled: enabled,
           validator: FormValidators.description,
         ),
@@ -382,6 +404,7 @@ class _AmountHero extends StatelessWidget {
                 decimal: true,
               ),
               inputFormatters: [CurrencyTextInputFormatter()],
+              textInputAction: TextInputAction.next,
               autofocus: true,
               enabled: !saving,
               validator: FormValidators.amount,
@@ -396,19 +419,19 @@ class _AmountHero extends StatelessWidget {
 /// Campo de fecha con display humanizado.
 class _DateField extends StatelessWidget {
   const new({
-    required this.formattedDate,
+    required this.controller,
     required this.enabled,
     required this.onTap,
   });
 
-  final String formattedDate;
+  final TextEditingController controller;
   final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
-      initialValue: formattedDate,
+      controller: controller,
       readOnly: true,
       decoration: const InputDecoration(
         labelText: 'Fecha',

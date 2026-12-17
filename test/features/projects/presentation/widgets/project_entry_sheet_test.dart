@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:biyuya/src/core/network/connectivity_provider.dart';
+import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
 import 'package:biyuya/src/features/incomes/provider/incomes_by_month_provider.dart';
@@ -260,6 +261,33 @@ void main() {
       description: 'Extracción',
       date: DateTime(2026, 9, 10),
     );
+
+    // Regression: `_DateField` used `initialValue`, so picking a date never
+    // replaced the initial 'Hoy'.
+    testWidgets('picking another date updates the date field', (tester) async {
+      await _openSheet(
+        tester,
+        projectId: 1,
+        projectName: 'Vacaciones',
+        overviews: [_activeOverview],
+      );
+
+      final dateField = find.widgetWithText(TextFormField, 'Fecha');
+      expect(tester.widget<TextFormField>(dateField).controller?.text, 'Hoy');
+
+      await tester.ensureVisible(dateField);
+      await tester.pumpAndSettle();
+      await tester.tap(dateField);
+      await tester.pumpAndSettle();
+
+      final picked = await pickPreviousDayInDatePicker(tester);
+
+      expect(
+        tester.widget<TextFormField>(dateField).controller?.text,
+        formatHumanDate(picked),
+      );
+      expect(find.text('Hoy'), findsNothing);
+    });
 
     testWidgets('prefills amount, direction and description', (tester) async {
       await _openSheet(tester, entry: entry, overviews: [_activeOverview]);

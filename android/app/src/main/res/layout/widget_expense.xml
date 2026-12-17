@@ -28,8 +28,8 @@
                 android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.05"
                 android:maxLines="1"
-                android:text="GASTADO HOY"
-                android:textColor="#81C784"
+                android:text="@string/widget_label_daily_total"
+                android:textColor="@color/widget_label_text"
                 android:textSize="10sp" />
 
             <TextView
@@ -41,33 +41,60 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:singleLine="true"
-                android:text="$2.555.999"
-                android:textColor="#FFFFFF"
+                android:text="@string/widget_amount_placeholder"
+                android:textColor="@color/widget_amount_text"
                 android:textSize="20sp"
                 app:autoSizeMaxTextSize="20sp"
                 app:autoSizeMinTextSize="12sp"
                 app:autoSizeStepGranularity="1sp"
                 app:autoSizeTextType="uniform" />
+
+            <!-- Empty state: swapped in by ExpenseWidget when today's total is 0. -->
+            <TextView
+                android:id="@+id/widget_empty_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/widget_empty_title"
+                android:textColor="@color/widget_muted_text"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_empty_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:text="@string/widget_empty_hint"
+                android:textColor="@color/widget_muted_text"
+                android:textSize="11sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_add_button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:background="@drawable/widget_button_bg"
             android:clickable="true"
+            android:contentDescription="@string/widget_add_content_description"
             android:focusable="true"
             android:gravity="center"
             android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp">
+            android:paddingVertical="8dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-bold"
                 android:includeFontPadding="false"
-                android:text="+ Nuevo gasto"
-                android:textColor="#FFFFFF"
+                android:maxLines="1"
+                android:text="@string/widget_add_button"
+                android:textColor="@color/widget_button_text"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

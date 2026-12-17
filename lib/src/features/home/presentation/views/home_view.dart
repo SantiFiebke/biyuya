@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
 import 'package:biyuya/src/core/presentation/widgets/duplicate_warning_badge.dart';
 import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/pending_badge.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/auth/domain/entities/household_data.dart';
 import 'package:biyuya/src/features/auth/presentation/controllers/auth_session_controller.dart';
 import 'package:biyuya/src/features/auth/provider/household_members_provider.dart';
@@ -26,6 +29,7 @@ import 'package:biyuya/src/features/settings/presentation/controllers/settings_c
 import 'package:biyuya/src/navigation/provider/navigation_provider.dart';
 import 'package:biyuya/src/navigation/routes/app_routes.dart';
 import 'package:biyuya/theme/theme.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,7 +58,10 @@ class HomeView extends ConsumerWidget {
         (settings?.debtSettlementEnabled ?? false) || monthProjectionEnabled;
     final dismissed = settings?.firstStepsDismissed ?? false;
     final allDone = hasExpenses && hasMembers && featureEnabled;
-    final showChecklist = !dismissed && !allDone && !expenses.isLoading;
+    // Solo el primer load (sin valor previo) oculta el checklist: durante un
+    // create/delete el estado es loading CON valor y no debe parpadear.
+    final loadingFirstExpenses = expenses.isLoading && !expenses.hasValue;
+    final showChecklist = !dismissed && !allDone && !loadingFirstExpenses;
 
     // Reactive derived state — computed once, re-evaluated when inputs change.
     final homeDerived = ref.watch(homeDerivedProvider);
@@ -87,8 +94,11 @@ class HomeView extends ConsumerWidget {
       appBar: AppBar(title: const Text('Biyuya - Cuentas claras')),
       body: session.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) =>
-            const ErrorView(message: 'No se pudo cargar la sesión'),
+        error: (error, _) => ErrorView(
+          message: friendlyError(error),
+          retryLabel: 'Reintentar',
+          onRetry: () => ref.invalidate(authSessionControllerProvider),
+        ),
         data: (userProfile) {
           if (userProfile == null) {
             return const SizedBox();
@@ -110,9 +120,25 @@ class HomeView extends ConsumerWidget {
             onEditHousehold: () => showEditHouseholdDialog(context, ref),
             onRetryExpenses: () =>
                 ref.invalidate(expenseControllerProvider, asReload: true),
+            onDeleteExpense: (expense) => _deleteExpense(context, ref, expense),
           );
         },
       ),
+    );
+  }
+
+  /// Oculta la fila al instante y abre la ventana de undo — sin diálogo.
+  void _deleteExpense(BuildContext context, WidgetRef ref, Expense expense) {
+    // `deleteExpense` oculta la fila de forma sincrónica antes de su primer
+    // await, así el Dismissible sale del árbol en el mismo frame.
+    unawaited(
+      ref
+          .read(expenseControllerProvider.notifier)
+          .deleteExpense(id: expense.id),
+    );
+    context.showUndoSnackBar(
+      'Gasto eliminado',
+      () => ref.read(expenseControllerProvider.notifier).undoDelete(expense.id),
     );
   }
 }
@@ -131,6 +157,7 @@ class _HomeContent extends ConsumerWidget {
     required this.onDismissFirstSteps,
     required this.onEditHousehold,
     required this.onRetryExpenses,
+    required this.onDeleteExpense,
   });
 
   final AsyncValue<List<Expense>> expenses;
@@ -142,6 +169,7 @@ class _HomeContent extends ConsumerWidget {
   final VoidCallback onDismissFirstSteps;
   final VoidCallback onEditHousehold;
   final VoidCallback onRetryExpenses;
+  final ValueChanged<Expense> onDeleteExpense;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -150,80 +178,98 @@ class _HomeContent extends ConsumerWidget {
       categoryControllerProvider.select((s) => s.value ?? const <Category>[]),
     );
 
-    return CustomScrollView(
-      slivers: [
-        // 1. Balance card
-        SliverToBoxAdapter(
-          child: _BalanceCard(
-            monthlyTotal: derived.monthlyTotal,
-            household: household,
-            onEditHousehold: onEditHousehold,
-          ),
-        ),
-        // 1b. First-steps checklist (dismissible onboarding aid)
-        if (showFirstSteps)
+    return RefreshIndicator(
+      // retrySync() flusha el outbox y re-mergea el mes actual desde la red.
+      onRefresh: () => ref.read(expenseControllerProvider.notifier).retrySync(),
+      child: CustomScrollView(
+        // Pull-to-refresh necesita scroll aunque el contenido no llene la vista.
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // 1. Balance card
           SliverToBoxAdapter(
-            child: FirstStepsChecklist(
-              items: firstStepsItems,
-              onDismiss: onDismissFirstSteps,
+            child: _BalanceCard(
+              monthlyTotal: derived.monthlyTotal,
+              household: household,
+              onEditHousehold: onEditHousehold,
             ),
           ),
-        // 2. Month projection (gasto run-rate, no providers)
-        if (showMonthProjection)
+          // 1b. First-steps checklist (dismissible onboarding aid)
+          if (showFirstSteps)
+            SliverToBoxAdapter(
+              child: FirstStepsChecklist(
+                items: firstStepsItems,
+                onDismiss: onDismissFirstSteps,
+              ),
+            ),
+          // 2. Month projection (gasto run-rate, no providers)
+          if (showMonthProjection)
+            SliverToBoxAdapter(
+              child: MonthProjectionCard(
+                projectedMonthEnd: derived.projectedMonthEnd,
+                daysLeft: derived.daysLeft,
+              ),
+            ),
+          // 3. Quick actions
+          const SliverToBoxAdapter(child: _QuickActions()),
+          // 3b. Mis metas (se oculta sola si no hay metas activas / sin datos)
+          const SliverToBoxAdapter(child: HomeGoalsCard()),
+          // 4. Section header
           SliverToBoxAdapter(
-            child: MonthProjectionCard(
-              projectedMonthEnd: derived.projectedMonthEnd,
-              daysLeft: derived.daysLeft,
+            child: SectionHeader(
+              title: 'Últimos movimientos',
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              action: TextButton(
+                onPressed: () =>
+                    ref.read(navigatorProvider).go(AppRoute.expenses.path),
+                child: const Text('Ver todos'),
+              ),
             ),
           ),
-        // 3. Quick actions
-        const SliverToBoxAdapter(child: _QuickActions()),
-        // 3b. Mis metas (se oculta sola si no hay metas activas / sin datos)
-        const SliverToBoxAdapter(child: HomeGoalsCard()),
-        // 4. Section header
-        const SliverToBoxAdapter(child: _SectionHeader()),
-        // 5. Expense list / empty / skeleton
-        expenses.when(
-          loading: () => const SliverToBoxAdapter(child: _HomeSkeleton()),
-          error: (_, _) => SliverToBoxAdapter(
-            child: ErrorView(
-              message: 'No se pudieron cargar los gastos',
-              retryLabel: 'Reintentar',
-              onRetry: onRetryExpenses,
+          // 5. Expense list / empty / skeleton
+          expenses.when(
+            loading: () => const SliverToBoxAdapter(child: _HomeSkeleton()),
+            error: (error, _) => SliverToBoxAdapter(
+              child: ErrorView(
+                title: 'No se pudieron cargar los gastos',
+                message: friendlyError(error),
+                retryLabel: 'Reintentar',
+                onRetry: onRetryExpenses,
+              ),
             ),
-          ),
-          data: (list) {
-            if (list.isEmpty) {
-              return SliverToBoxAdapter(
-                child: EmptyView(
-                  title: 'Todavía no hay gastos',
-                  message: 'Registrá tu primer gasto para empezar',
-                  actionLabel: 'Registrar gasto',
-                  onAction: () => ref
-                      .read(navigatorProvider)
-                      .push(AppRoute.expenseNew.path),
+            data: (list) {
+              if (list.isEmpty) {
+                return SliverToBoxAdapter(
+                  child: EmptyView(
+                    title: 'Todavía no hay gastos',
+                    message: 'Registrá tu primer gasto para empezar',
+                    actionLabel: 'Registrar gasto',
+                    onAction: () => ref
+                        .read(navigatorProvider)
+                        .push(AppRoute.expenseNew.path),
+                  ),
+                );
+              }
+              final top5 = derived.recentSorted;
+              // Duplicate ids precomputed by provider.
+              final duplicateIds = derived.duplicateIds;
+              final categoryMap = {for (final c in categories) c.id: c};
+              return SliverPadding(
+                padding: const EdgeInsets.only(bottom: 80),
+                sliver: SliverList.separated(
+                  itemCount: top5.length,
+                  separatorBuilder: (_, _) => const SizedBox.shrink(),
+                  itemBuilder: (_, i) => _ExpenseItem(
+                    expense: top5[i],
+                    category: categoryMap[top5[i].categoryId],
+                    isDuplicate: duplicateIds.contains(top5[i].id),
+                    onDelete: () => onDeleteExpense(top5[i]),
+                  ),
                 ),
               );
-            }
-            final top5 = derived.recentSorted;
-            // Duplicate ids precomputed by provider.
-            final duplicateIds = derived.duplicateIds;
-            final categoryMap = {for (final c in categories) c.id: c};
-            return SliverPadding(
-              padding: const EdgeInsets.only(bottom: 80),
-              sliver: SliverList.separated(
-                itemCount: top5.length,
-                separatorBuilder: (_, _) => const SizedBox.shrink(),
-                itemBuilder: (_, i) => _ExpenseItem(
-                  expense: top5[i],
-                  category: categoryMap[top5[i].categoryId],
-                  isDuplicate: duplicateIds.contains(top5[i].id),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -345,13 +391,11 @@ class _HouseholdRow extends StatelessWidget {
         ),
         if (onInvite != null)
           IconButton(
-            visualDensity: VisualDensity.compact,
             icon: Icon(Icons.share_outlined, color: cs.onPrimary, size: 20),
             tooltip: 'Invitar',
             onPressed: onInvite,
           ),
         IconButton(
-          visualDensity: VisualDensity.compact,
           icon: Icon(Icons.edit_outlined, color: cs.onPrimary, size: 20),
           tooltip: 'Editar nombre',
           onPressed: onEdit,
@@ -463,39 +507,6 @@ class _QuickAction extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Section header
-// ---------------------------------------------------------------------------
-class _SectionHeader extends ConsumerWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              'Últimos movimientos',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-          ),
-          TextButton(
-            onPressed: () =>
-                ref.read(navigatorProvider).go(AppRoute.expenses.path),
-            child: const Text('Ver todos'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // 4. Expense item
 // ---------------------------------------------------------------------------
 class _ExpenseItem extends ConsumerWidget {
@@ -503,11 +514,13 @@ class _ExpenseItem extends ConsumerWidget {
     required this.expense,
     required this.category,
     required this.isDuplicate,
+    required this.onDelete,
   });
 
   final Expense expense;
   final Category? category;
   final bool isDuplicate;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -515,56 +528,80 @@ class _ExpenseItem extends ConsumerWidget {
     final hasBadges =
         isDuplicate || expense.syncStatus != ExpenseSyncStatus.synced;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        isThreeLine: hasBadges,
-        leading: CategoryAvatar(
-          icon: iconFromCodePoint(category?.icon),
-          color: parseCategoryColor(category?.color),
+    return Semantics(
+      // El swipe no es accesible por sí solo: expone "Eliminar" al lector.
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Eliminar'): onDelete,
+      },
+      child: Dismissible(
+        key: ValueKey(expense.id),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: AlignmentDirectional.centerEnd,
+          padding: const EdgeInsetsDirectional.only(end: 20),
+          color: Theme.of(context).colorScheme.error,
+          child: Icon(
+            Icons.delete,
+            color: Theme.of(context).colorScheme.onError,
+          ),
         ),
-        title: Text(
-          expense.description ?? category?.name ?? 'Sin descripción',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // ponytail: single ellipsized line; long category may ellipsize the
-            // date too, acceptable — full data lives in the detail view.
-            Text(
-              '${category?.name ?? ''} · ${formatHumanDate(expense.date)}',
+        // deleteExpense() oculta la fila sincrónicamente en el mismo callback.
+        onDismissed: (_) => onDelete(),
+        child: Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 4,
+            ),
+            isThreeLine: hasBadges,
+            leading: CategoryAvatar(
+              icon: iconFromCodePoint(category?.icon),
+              color: parseCategoryColor(category?.color),
+            ),
+            title: Text(
+              expense.description ?? category?.name ?? 'Sin descripción',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            if (hasBadges)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    if (isDuplicate) const DuplicateWarningBadge(),
-                    if (expense.syncStatus != ExpenseSyncStatus.synced)
-                      const PendingBadge(),
-                  ],
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // ponytail: single ellipsized line; long category may ellipsize
+                // the date too, acceptable — full data lives in the detail view.
+                Text(
+                  '${category?.name ?? ''} · ${formatHumanDate(expense.date)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-          ],
-        ),
-        trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 120),
-          child: AmountText(amount: expense.amount, color: expenseColor),
-        ),
-        onTap: () => ref
-            .read(navigatorProvider)
-            .push(
-              AppRoute.expenseDetail(expense.id.toString()),
-              extra: expense,
+                if (hasBadges)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (isDuplicate) const DuplicateWarningBadge(),
+                        if (expense.syncStatus != ExpenseSyncStatus.synced)
+                          const PendingBadge(),
+                      ],
+                    ),
+                  ),
+              ],
             ),
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
+              child: AmountText(amount: expense.amount, color: expenseColor),
+            ),
+            onTap: () => ref
+                .read(navigatorProvider)
+                .push(
+                  AppRoute.expenseDetail(expense.id.toString()),
+                  extra: expense,
+                ),
+          ),
+        ),
       ),
     );
   }

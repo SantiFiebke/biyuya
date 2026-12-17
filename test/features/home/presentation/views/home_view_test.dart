@@ -56,16 +56,22 @@ List<Override> _baseOverrides({
   HouseholdData? householdData = const HouseholdData(name: 'Mi Hogar'),
   List<Expense> expenses = const [],
   AsyncValue<List<Expense>>? expensesState,
+  _RecordingExpenseController? expenseController,
   List<Category> categories = const [],
   UserSettings settings = const UserSettings(),
   List<UserProfile> members = const [_singleMember],
 }) {
   final fakeNotifier = FakeHouseholdName()..data = householdData;
+  // overrideWith + fake notifier: overrideWithValue blocks `.notifier`, which
+  // the swipe-to-delete flow needs to call `deleteExpense`.
+  final controller =
+      expenseController ??
+      _RecordingExpenseController(
+        expensesState ?? AsyncData<List<Expense>>(expenses),
+      );
   return [
     authSessionControllerProvider.overrideWith(FakeAuthSessionController.new),
-    expenseControllerProvider.overrideWithValue(
-      expensesState ?? AsyncData<List<Expense>>(expenses),
-    ),
+    expenseControllerProvider.overrideWith(() => controller),
     categoryControllerProvider.overrideWithValue(
       AsyncData<List<Category>>(categories),
     ),
@@ -458,4 +464,117 @@ void main() {
       expect(find.text('Primeros pasos'), findsNothing);
     });
   });
+
+  group('HomeView swipe-to-delete', () {
+    List<Override> overridesWith(_RecordingExpenseController fake) =>
+        _baseOverrides(
+          expenseController: fake,
+          // Checklist out of the way: these assert the expense tile + dialog.
+          settings: const UserSettings(firstStepsDismissed: true),
+        );
+
+    testWidgets('swipe deletes directly with an undo snackbar', (tester) async {
+      final fake = _RecordingExpenseController(
+        AsyncData<List<Expense>>([makeExpense(description: 'Groceries')]),
+      );
+      await _pumpHome(tester, overrides: overridesWith(fake));
+
+      await tester.drag(find.byType(Dismissible).first, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eliminar gasto'), findsNothing);
+      expect(fake.deletedIds, [1]);
+      expect(find.text('Gasto eliminado'), findsOneWidget);
+      expect(find.text('Deshacer'), findsOneWidget);
+      expect(find.text('Groceries'), findsNothing);
+    });
+
+    testWidgets('tapping Deshacer restores the deleted expense', (
+      tester,
+    ) async {
+      final fake = _RecordingExpenseController(
+        AsyncData<List<Expense>>([makeExpense(description: 'Groceries')]),
+      );
+      await _pumpHome(tester, overrides: overridesWith(fake));
+
+      await tester.drag(find.byType(Dismissible).first, const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Groceries'), findsNothing);
+
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+
+      expect(fake.undoneIds, [1]);
+      expect(find.text('Groceries'), findsOneWidget);
+    });
+  });
+
+  group('HomeView delete loading regression', () {
+    testWidgets(
+      'keeps the list visible (no skeleton) while a delete is in flight',
+      (tester) async {
+        // What ExpenseController.deleteExpense emits during the request:
+        // AsyncLoading carrying the previous list (not a bare AsyncLoading).
+        final fake = _RecordingExpenseController(
+          // copyWithPrevious is annotated internal, but it is exactly how the
+          // controller keeps the previous list during a delete.
+          // ignore: invalid_use_of_internal_member
+          const AsyncLoading<List<Expense>>().copyWithPrevious(
+            AsyncData<List<Expense>>([makeExpense(description: 'Groceries')]),
+          ),
+        );
+        await _pumpHome(
+          tester,
+          overrides: _baseOverrides(
+            expenseController: fake,
+            settings: const UserSettings(firstStepsDismissed: true),
+          ),
+        );
+
+        expect(find.text('Groceries'), findsOneWidget);
+        // Skeleton renders 4 placeholder ListTiles.
+        expect(find.byType(ListTile), findsOneWidget);
+        expect(find.text('Todavía no hay gastos'), findsNothing);
+
+        // Request completes: the deleted expense leaves the list.
+        fake.state = const AsyncData<List<Expense>>([]);
+        await tester.pump();
+
+        expect(find.text('Groceries'), findsNothing);
+      },
+    );
+  });
+}
+
+class _RecordingExpenseController extends ExpenseController {
+  new(this._initial);
+
+  final AsyncValue<List<Expense>> _initial;
+  final List<int> deletedIds = [];
+  final List<int> undoneIds = [];
+  final Map<int, Expense> _removed = {};
+
+  @override
+  AsyncValue<List<Expense>> build() => _initial;
+
+  @override
+  Future<bool> deleteExpense({required int id}) async {
+    deletedIds.add(id);
+    final current = state.value ?? const <Expense>[];
+    final index = current.indexWhere((e) => e.id == id);
+    if (index != -1) {
+      _removed[id] = current[index];
+    }
+    state = AsyncData(current.where((e) => e.id != id).toList());
+    return true;
+  }
+
+  @override
+  void undoDelete(int id) {
+    undoneIds.add(id);
+    final restored = _removed.remove(id);
+    if (restored != null) {
+      state = AsyncData([...state.value ?? const <Expense>[], restored]);
+    }
+  }
 }

@@ -44,6 +44,7 @@ class WeeklyTrackingSection extends StatelessWidget {
           children: [
             IconButton(
               icon: const Icon(Icons.chevron_left),
+              tooltip: 'Semana anterior',
               onPressed: onPreviousWeek,
             ),
             Column(
@@ -65,6 +66,7 @@ class WeeklyTrackingSection extends StatelessWidget {
             ),
             IconButton(
               icon: const Icon(Icons.chevron_right),
+              tooltip: 'Semana siguiente',
               onPressed: onNextWeek,
             ),
           ],

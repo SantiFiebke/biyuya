@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/expenses/domain/entities/expense.dart';
@@ -148,6 +149,39 @@ class _CountingExpenseController extends ExpenseController {
 
 // Shared controller instance so tests can call release.
 late _LoadingExpenseController? _loadingCtrl;
+
+/// Records which branch the REAL [submitExpense] takes (update vs create).
+/// Returns false so the form stays mounted for assertions.
+class _RoutingExpenseController extends ExpenseController {
+  int createCalls = 0;
+  final List<int> updatedIds = [];
+
+  @override
+  AsyncValue<List<Expense>> build() => const AsyncData([]);
+
+  @override
+  Future<bool> createExpense({
+    required double amount,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+  }) async {
+    createCalls++;
+    return false;
+  }
+
+  @override
+  Future<bool> updateExpense({
+    required int id,
+    required double amount,
+    required DateTime date,
+    required int categoryId,
+    String? description,
+  }) async {
+    updatedIds.add(id);
+    return false;
+  }
+}
 
 /// GoRouter with a /test route that renders the passed-in [child],
 /// and a /home route for navigation assertions.
@@ -711,6 +745,94 @@ void main() {
       // Popped back to the previous route; the form is gone.
       expect(find.text('Start'), findsOneWidget);
       expect(find.text('Nuevo gasto'), findsNothing);
+    });
+  });
+
+  // Regression: the edit entry point used to push the form without `extra`,
+  // so a prefilled expense submitted as a CREATE. `submitExpense` must reach
+  // `updateExpense` (with the expense id) in edit mode and `createExpense` in
+  // create mode.
+  group('ExpenseFormView - submit routing', () {
+    testWidgets('saving a prefilled expense updates it instead of creating', (
+      tester,
+    ) async {
+      final ctrl = _RoutingExpenseController();
+      await tester.pumpWidget(
+        wrapTest(
+          child: ExpenseFormView(expense: _testExpense),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            expenseControllerProvider.overrideWith(() => ctrl),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Editar gasto'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Guardar gasto'));
+      await tester.tap(find.text('Guardar gasto'));
+      await tester.pumpAndSettle();
+
+      expect(ctrl.updatedIds, [_testExpense.id]);
+      expect(ctrl.createCalls, 0);
+    });
+
+    testWidgets('saving a new expense creates it', (tester) async {
+      final ctrl = _RoutingExpenseController();
+      await tester.pumpWidget(
+        wrapTest(
+          child: const ExpenseFormView(),
+          overrides: [
+            categoryControllerProvider.overrideWithValue(
+              AsyncData<List<Category>>(_testCategories),
+            ),
+            expenseControllerProvider.overrideWith(() => ctrl),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).first, '100');
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Food'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Guardar gasto'));
+      await tester.tap(find.text('Guardar gasto'));
+      await tester.pumpAndSettle();
+
+      expect(ctrl.createCalls, 1);
+      expect(ctrl.updatedIds, isEmpty);
+    });
+  });
+
+  // Regression: `_DateField` used `initialValue`, so the chosen date never
+  // made it into the field. It must now show the picked date.
+  group('ExpenseFormView - date field', () {
+    testWidgets('picking another date updates the date field', (tester) async {
+      await tester.pumpWidget(
+        wrapTest(child: const ExpenseFormView(), overrides: _baseOverrides()),
+      );
+      await tester.pumpAndSettle();
+
+      final dateField = find.widgetWithText(TextFormField, 'Fecha');
+      expect(tester.widget<TextFormField>(dateField).controller?.text, 'Hoy');
+
+      await tester.ensureVisible(dateField);
+      await tester.tap(dateField);
+      await tester.pumpAndSettle();
+
+      final picked = await pickPreviousDayInDatePicker(tester);
+
+      expect(
+        tester.widget<TextFormField>(dateField).controller?.text,
+        formatHumanDate(picked),
+      );
+      expect(find.text('Hoy'), findsNothing);
     });
   });
 }

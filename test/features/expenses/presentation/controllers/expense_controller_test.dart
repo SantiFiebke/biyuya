@@ -90,6 +90,12 @@ class FakeCategoryController extends CategoryController {
   void emit(List<Category> categories) => state = AsyncData(categories);
 }
 
+/// Real deferred-delete logic with a window short enough to await in tests.
+class ShortUndoExpenseController extends ExpenseController {
+  @override
+  Duration get undoWindow => const Duration(milliseconds: 30);
+}
+
 Expense pendingExpense({
   int id = -1,
   String clientId = 'client-1',
@@ -144,10 +150,13 @@ void main() {
     CategoryController? categoryController,
     AuthSessionController Function() authSessionController =
         FakeAuthSessionController.new,
+    ExpenseController Function()? expenseControllerFactory,
   }) {
     return ProviderContainer(
       overrides: [
         expenseRepositoryProvider.overrideWithValue(mockRepo),
+        if (expenseControllerFactory != null)
+          expenseControllerProvider.overrideWith(expenseControllerFactory),
         authSessionControllerProvider.overrideWith(authSessionController),
         // _emitExpenses reads the category controller to resolve featured
         // categories for the widget. Override it so the real Supabase-backed
@@ -183,12 +192,14 @@ void main() {
     CategoryController? categoryController,
     AuthSessionController Function() authSessionController =
         FakeAuthSessionController.new,
+    ExpenseController Function()? expenseControllerFactory,
   }) {
     container.dispose();
     container = createContainer(
       online: online,
       categoryController: categoryController,
       authSessionController: authSessionController,
+      expenseControllerFactory: expenseControllerFactory,
     );
   }
 
@@ -454,38 +465,156 @@ void main() {
       await settle();
     });
 
-    test('deleteExpense removes expense from state', () async {
-      final c = createContainer();
+    test('deleteExpense hides the row immediately', () async {
+      final c = createContainer(
+        expenseControllerFactory: ShortUndoExpenseController.new,
+      );
       addTearDown(c.dispose);
       final sub = c.listen(expenseControllerProvider, (_, _) {});
       addTearDown(sub.close);
+      await waitForLoad();
+
       final notifier = c.read(expenseControllerProvider.notifier);
       notifier.state = AsyncData<List<Expense>>([
         makeExpense(description: 'A'),
         makeExpense(id: 2, description: 'B'),
       ]);
 
-      // Direct state mutation to mirror delete logic.
-      final remaining = notifier.state.value!.where((e) => e.id != 1).toList();
-      notifier.state = AsyncData<List<Expense>>(remaining);
+      final result = await notifier.deleteExpense(id: 1);
 
-      expect(notifier.state.value, hasLength(1));
-      expect(notifier.state.value![0].id, 2);
-      await settle();
+      expect(result, isTrue);
+      expect(notifier.state.value!.map((e) => e.id), [2]);
+      expect(notifier.pendingDeleteIds, {1});
+      // No repository call during the undo window.
+      verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
     });
 
-    test('deleteExpense sets AsyncError on failure', () async {
-      recreateContainer(online: Stream<bool>.value(false));
-      final sub = container.listen(expenseControllerProvider, (_, _) {});
+    test('deleteExpense commits to the repository after undoWindow', () async {
+      final a = makeExpense(description: 'A');
+      final b = makeExpense(id: 2, description: 'B');
+      when(
+        () => mockRepo.getExpensesByMonth(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer((_) async => Success([a, b]));
+      when(() => mockRepo.deleteExpense(id: 1))
+          .thenAnswer((_) async => const Success(null));
+
+      final c = createContainer(
+        expenseControllerFactory: ShortUndoExpenseController.new,
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
       addTearDown(sub.close);
-      final notifier = container.read(expenseControllerProvider.notifier);
-      notifier.state = const AsyncError(
-        ExpenseFailure('not found'),
-        StackTrace.empty,
+      await waitForLoad();
+
+      final notifier = c.read(expenseControllerProvider.notifier);
+      await notifier.deleteExpense(id: 1);
+      verifyNever(() => mockRepo.deleteExpense(id: 1));
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      verify(() => mockRepo.deleteExpense(id: 1)).called(1);
+      expect(notifier.pendingDeleteIds, isEmpty);
+      expect(notifier.state.value!.map((e) => e.id), [2]);
+    });
+
+    test(
+      'deleteExpense outside state schedules the commit by id (income parity)',
+      () async {
+        // Parity with incomes: the feed only holds the current month, so a row
+        // from another month has no snapshot; the deferred commit must still
+        // fire against the server id instead of silently returning.
+        when(() => mockRepo.deleteExpense(id: 99))
+            .thenAnswer((_) async => const Success(null));
+
+        final c = createContainer(
+          expenseControllerFactory: ShortUndoExpenseController.new,
+        );
+        addTearDown(c.dispose);
+        final sub = c.listen(expenseControllerProvider, (_, _) {});
+        addTearDown(sub.close);
+        await waitForLoad();
+        expect(c.read(expenseControllerProvider).value, isEmpty);
+
+        final notifier = c.read(expenseControllerProvider.notifier);
+        final result = await notifier.deleteExpense(id: 99);
+
+        expect(result, isTrue);
+        expect(notifier.pendingDeleteIds, {99});
+        verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        verify(() => mockRepo.deleteExpense(id: 99)).called(1);
+        expect(notifier.pendingDeleteIds, isEmpty);
+        expect(notifier.state.hasError, isFalse);
+      },
+    );
+
+    test('undoDelete restores the row and cancels the commit', () async {
+      final c = createContainer(
+        expenseControllerFactory: ShortUndoExpenseController.new,
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await waitForLoad();
+
+      final notifier = c.read(expenseControllerProvider.notifier);
+      notifier.state = AsyncData<List<Expense>>([
+        makeExpense(description: 'A'),
+        makeExpense(id: 2, description: 'B'),
+      ]);
+
+      await notifier.deleteExpense(id: 1);
+      expect(notifier.state.value!.map((e) => e.id), [2]);
+
+      notifier.undoDelete(1);
+
+      expect(notifier.pendingDeleteIds, isEmpty);
+      expect(notifier.state.value, hasLength(2));
+      expect(notifier.state.value!.map((e) => e.id), containsAll([1, 2]));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
+    });
+
+    test('failed commit restores the row without AsyncError', () async {
+      final a = makeExpense(description: 'A');
+      final b = makeExpense(id: 2, description: 'B');
+      when(
+        () => mockRepo.getExpensesByMonth(
+          householdId: 1,
+          year: any(named: 'year'),
+          month: any(named: 'month'),
+        ),
+      ).thenAnswer((_) async => Success([a, b]));
+      when(() => mockRepo.deleteExpense(id: 1)).thenAnswer(
+        (_) async =>
+            const Error<void, ExpenseFailure>(ExpenseFailure('db error')),
       );
 
-      expect(container.read(expenseControllerProvider).hasError, isTrue);
-      await settle();
+      final c = createContainer(
+        expenseControllerFactory: ShortUndoExpenseController.new,
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(expenseControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await waitForLoad();
+
+      final notifier = c.read(expenseControllerProvider.notifier);
+      final result = await notifier.deleteExpense(id: 1);
+      expect(result, isTrue);
+      expect(notifier.state.value!.map((e) => e.id), [2]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      final state = c.read(expenseControllerProvider);
+      expect(state.hasError, isFalse);
+      expect(state.value!.map((e) => e.id), [1, 2]);
+      verify(() => mockRepo.deleteExpense(id: 1)).called(1);
     });
   });
 
@@ -727,28 +856,122 @@ void main() {
       },
     );
 
-    test('deleteExpense on pending discards without network', () async {
-      recreateContainer(online: Stream<bool>.value(false));
-      await store.add(pendingExpense(id: -5, clientId: 'c1'));
-      when(
-        () => mockRepo.getExpensesByMonth(
-          householdId: 1,
-          year: any(named: 'year'),
-          month: any(named: 'month'),
-        ),
-      ).thenAnswer((_) async => const Success([]));
+    test(
+      'pending delete leaves the outbox immediately and undo re-adds it',
+      () async {
+        recreateContainer(
+          online: Stream<bool>.value(false),
+          expenseControllerFactory: ShortUndoExpenseController.new,
+        );
+        await store.add(pendingExpense(id: -5, clientId: 'c1'));
+        when(
+          () => mockRepo.getExpensesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) async => const Success([]));
 
-      container.listen(expenseControllerProvider, (_, _) {});
-      await waitForLoad();
+        container.listen(expenseControllerProvider, (_, _) {});
+        await waitForLoad();
+        expect(container.read(expenseControllerProvider).value, hasLength(1));
 
-      final notifier = container.read(expenseControllerProvider.notifier);
-      final result = await notifier.deleteExpense(id: -5);
+        final notifier = container.read(expenseControllerProvider.notifier);
+        await notifier.deleteExpense(id: -5);
+        expect(
+          store.items,
+          isEmpty,
+          reason: 'outbox row must be removed at once',
+        );
 
-      expect(result, isTrue);
-      expect(container.read(expenseControllerProvider).value, isEmpty);
-      expect(store.items, isEmpty);
-      verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
-    });
+        notifier.undoDelete(-5);
+        expect(notifier.state.value!.single.id, -5);
+        expect(store.items.single.clientId, 'c1');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        verifyNever(() => mockRepo.deleteExpense(id: any(named: 'id')));
+      },
+    );
+
+    test(
+      'pending commit deletes the server row after a synced flush',
+      () async {
+        recreateContainer(
+          online: Stream<bool>.value(false),
+          expenseControllerFactory: ShortUndoExpenseController.new,
+        );
+        await store.add(pendingExpense(id: -5, clientId: 'c1'));
+        when(
+          () => mockRepo.getExpensesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) async => const Success([]));
+        when(() => mockRepo.deleteExpense(id: 42))
+            .thenAnswer((_) async => const Success(null));
+
+        container.listen(expenseControllerProvider, (_, _) {});
+        await waitForLoad();
+        final notifier = container.read(expenseControllerProvider.notifier);
+        await notifier.deleteExpense(id: -5);
+        expect(store.items, isEmpty);
+
+        // Simulate the flush winning the race during the undo window.
+        notifier.state = AsyncData<List<Expense>>([
+          Expense(
+            id: 42,
+            amount: 100,
+            date: DateTime(2025, 7),
+            householdId: 1,
+            categoryId: 1,
+            clientId: 'c1',
+            createdAt: DateTime(2025, 7),
+          ),
+        ]);
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        verify(() => mockRepo.deleteExpense(id: 42)).called(1);
+      },
+    );
+
+    test(
+      'offline commit failure restores the row without AsyncError',
+      () async {
+        final a = makeExpense(description: 'A');
+        when(() => mockRepo.deleteExpense(id: 1)).thenAnswer(
+          (_) async =>
+              const Error<void, ExpenseFailure>(ExpenseFailure('offline')),
+        );
+
+        recreateContainer(
+          online: Stream<bool>.value(false),
+          expenseControllerFactory: ShortUndoExpenseController.new,
+        );
+        // Every load fails: keepDataOnFailure must not surface AsyncError.
+        when(
+          () => mockRepo.getExpensesByMonth(
+            householdId: 1,
+            year: any(named: 'year'),
+            month: any(named: 'month'),
+          ),
+        ).thenAnswer((_) async => const Error(ExpenseFailure('offline')));
+
+        container.listen(expenseControllerProvider, (_, _) {});
+        await waitForLoad();
+        final notifier = container.read(expenseControllerProvider.notifier);
+        notifier.state = AsyncData<List<Expense>>([a]);
+        await notifier.deleteExpense(id: 1);
+        expect(container.read(expenseControllerProvider).value, isEmpty);
+
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        final state = container.read(expenseControllerProvider);
+        expect(state.hasError, isFalse);
+        expect(state.value!.map((e) => e.id), contains(1));
+        expect(notifier.pendingDeleteIds, isEmpty);
+      },
+    );
   });
 
   group('ExpenseController SWR cache', () {

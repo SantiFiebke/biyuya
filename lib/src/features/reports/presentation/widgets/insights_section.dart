@@ -1,6 +1,7 @@
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/widgets/amount_text.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
+import 'package:biyuya/src/core/presentation/widgets/section_header.dart';
 import 'package:biyuya/src/features/reports/domain/entities/insight.dart';
 import 'package:biyuya/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,11 +24,7 @@ class InsightsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Insights del mes',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
+        const SectionHeader(title: 'Insights del mes'),
         const SizedBox(height: 12),
         ...insights.map(
           (insight) => InsightCard(

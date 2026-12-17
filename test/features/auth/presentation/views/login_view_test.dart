@@ -54,14 +54,14 @@ void main() {
       expect(find.widgetWithText(TextFormField, 'Contraseña'), findsOneWidget);
     }, timeout: const Timeout(Duration(seconds: 30)));
 
-    testWidgets('shows Iniciar Sesión button', (tester) async {
+    testWidgets('shows Iniciar sesión button', (tester) async {
       await tester.pumpWidget(
         wrapTest(child: const LoginView(), overrides: _overrides()),
       );
       await tester.pumpAndSettle();
 
       expect(
-        find.widgetWithText(ElevatedButton, 'Iniciar Sesión'),
+        find.widgetWithText(ElevatedButton, 'Iniciar sesión'),
         findsOneWidget,
       );
     }, timeout: const Timeout(Duration(seconds: 30)));
@@ -91,8 +91,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Iniciar Sesión'));
-      await tester.tap(find.text('Iniciar Sesión'));
+      await tester.ensureVisible(find.text('Iniciar sesión'));
+      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
 
       expect(find.text('Ingresá tu correo'), findsOneWidget);

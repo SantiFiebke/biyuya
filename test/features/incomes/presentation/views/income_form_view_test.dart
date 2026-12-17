@@ -1,3 +1,4 @@
+import 'package:biyuya/src/core/presentation/utils/date_utils.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart';
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
 import 'package:biyuya/src/features/incomes/domain/entities/income.dart';
@@ -405,6 +406,33 @@ void main() {
       expect(find.text('Error al guardar el ingreso'), findsOneWidget);
       expect(find.text('Nuevo ingreso'), findsOneWidget);
       expect(nav.went, isEmpty);
+    });
+
+    // Regression: `_DateField` used `initialValue`, so a picked date never
+    // replaced the initial 'Hoy'.
+    testWidgets('picking another date updates the date field', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          child: const IncomeFormView(),
+          overrides: _baseOverrides(_mixedCategories),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dateField = find.widgetWithText(TextFormField, 'Fecha');
+      expect(tester.widget<TextFormField>(dateField).controller?.text, 'Hoy');
+
+      await tester.ensureVisible(dateField);
+      await tester.tap(dateField);
+      await tester.pumpAndSettle();
+
+      final picked = await pickPreviousDayInDatePicker(tester);
+
+      expect(
+        tester.widget<TextFormField>(dateField).controller?.text,
+        formatHumanDate(picked),
+      );
+      expect(find.text('Hoy'), findsNothing);
     });
   });
 }

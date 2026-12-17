@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:biyuya/src/core/presentation/dialogs/confirm_action_dialog.dart';
 import 'package:biyuya/src/core/presentation/extensions/context_extensions.dart';
+import 'package:biyuya/src/core/presentation/utils/failure_messages.dart';
+import 'package:biyuya/src/core/presentation/widgets/empty_view.dart';
 import 'package:biyuya/src/core/presentation/widgets/error_view.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project.dart';
 import 'package:biyuya/src/features/projects/domain/entities/project_contribution.dart';
@@ -42,9 +44,11 @@ class ProjectDetailView extends ConsumerWidget {
             contributions: contributions,
           ),
           loading: () => const _ProjectLoadingView(),
-          error: (_, _) => Scaffold(
+          error: (error, _) => Scaffold(
+            appBar: AppBar(title: const Text('Meta')),
             body: ErrorView(
               title: 'No se pudieron cargar los movimientos',
+              message: friendlyError(error),
               retryLabel: 'Reintentar',
               onRetry: () => ref.invalidate(
                 projectContributionsProvider(projectId: projectId),
@@ -56,9 +60,11 @@ class ProjectDetailView extends ConsumerWidget {
       loading: () => const _ProjectLoadingView(),
       // Un fallo de red ya no se disfraza de "no encontrada" (ver
       // projectByIdProvider): muestra el error real con reintento.
-      error: (_, _) => Scaffold(
+      error: (error, _) => Scaffold(
+        appBar: AppBar(title: const Text('Meta')),
         body: ErrorView(
           title: 'No se pudo cargar la meta',
+          message: friendlyError(error),
           retryLabel: 'Reintentar',
           onRetry: () => ref.invalidate(projectByIdProvider(id: projectId)),
         ),
@@ -76,7 +82,10 @@ class _ProjectLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Meta')),
+      body: const Center(child: CircularProgressIndicator()),
+    );
   }
 }
 
@@ -96,18 +105,12 @@ class _ProjectNotFoundView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Meta no encontrada'),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => _goBack(context),
-              child: const Text('Volver'),
-            ),
-          ],
-        ),
+      appBar: AppBar(title: const Text('Meta')),
+      body: EmptyView(
+        title: 'Meta no encontrada',
+        message: 'Puede que la hayas eliminado o archivado',
+        actionLabel: 'Volver',
+        onAction: () => _goBack(context),
       ),
     );
   }
@@ -404,7 +407,14 @@ class _ProjectMenu extends ConsumerWidget {
     }
 
     final ok = await notifier.changeStatus(id: project.id, status: status);
-    if (!ok || !context.mounted) {
+    if (!context.mounted) {
+      return;
+    }
+    if (!ok) {
+      final error = ref.read(projectControllerProvider).error;
+      context.showErrorSnackBar(
+        error == null ? 'No se pudo actualizar la meta' : friendlyError(error),
+      );
       return;
     }
     context.showSuccessSnackBar(successMessage);

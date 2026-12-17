@@ -1,5 +1,6 @@
 import 'package:biyuya/src/core/presentation/utils/category_utils.dart';
 import 'package:biyuya/src/core/presentation/widgets/category_avatar.dart';
+import 'package:biyuya/src/core/presentation/widgets/sheet_header.dart';
 import 'package:biyuya/src/features/categories/domain/entities/category.dart'
     show CategoryKind;
 import 'package:biyuya/src/features/categories/presentation/controllers/category_controller.dart';
@@ -40,7 +41,10 @@ Future<void> showIncomeCategoryFilterSheet(
       builder: (context, scrollController) => SafeArea(
         child: Column(
           children: [
-            const _SheetHeader(),
+            SheetHeader(
+              title: 'Filtrar por categoría',
+              onClose: () => Navigator.pop(context),
+            ),
             Expanded(
               child: ListView.separated(
                 controller: scrollController,
@@ -80,48 +84,6 @@ Future<void> showIncomeCategoryFilterSheet(
       ),
     ),
   );
-}
-
-/// Drag handle + title + close button.
-class _SheetHeader extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        const SizedBox(height: 8),
-        Container(
-          width: 40,
-          height: 4,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Filtrar por categoría',
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: 'Cerrar',
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-      ],
-    );
-  }
 }
 
 /// Single selectable row: avatar, title, trailing check.
